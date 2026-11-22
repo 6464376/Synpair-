@@ -1,0 +1,17 @@
+diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/uimanager/NativeViewHierarchyManager.java b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/uimanager/NativeViewHierarchyManager.java
+index 0000000..1111111 100644
+--- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/uimanager/NativeViewHierarchyManager.java
++++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/uimanager/NativeViewHierarchyManager.java
+@@ -411,6 +411,12 @@
+     if (indicesToRemove != null) {
+       for (int i = indicesToRemove.length - 1; i >= 0; i--) {
+         int indexToRemove = indicesToRemove[i];
++        // PATCH(view-hierarchy-desync): skip indices beyond the current child count instead of
++        // throwing "Trying to remove a view index above child count". Mirrors the verified dex
++        // patch on the shipped APK (guard added in removeChildren / manageChildren loop).
++        if (indexToRemove >= viewManager.getChildCount(viewToManage)) {
++          continue;
++        }
+         if (indexToRemove < 0) {
+           throw new IllegalViewOperationException(
+               "Trying to remove a negative view index:"

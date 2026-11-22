@@ -1,0 +1,461 @@
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { Image, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native'
+
+import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
+import ColorPicker from '@/components/common/ColorPicker'
+import { useParallaxColors } from '@/theme/parallaxColors'
+import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
+import { createStyle, toast } from '@/utils/tools'
+import { showMiniSheet } from '@/core/miniSheet'
+import { showAppDialog } from '@/core/appDialog'
+import { SliderRow } from '../../components/Controls'
+import FoldSection from '../../components/FoldSection'
+import { existsFile, mkdir, privateStorageDirectoryPath, selectFile, toImageUri } from '@/utils/fs'
+import { openImageGallery } from '@/utils/nativeModules/utils'
+
+/**
+ * 自定义主题（替代对当前 UI 不起作用的洛雪旧主题墙）
+ *
+ * 所有设置都写进 LX.AppSetting，useParallaxColors() / PageContent 会实时读取：
+ *  - 主色：可拖拽 HSV 调色盘 + 预设色块 + 手动 HEX，实时预览
+ *  - 主色透明度、玻璃质感强度（折叠）
+ *  - 背景图片：系统文件 / 手机相册 二选一，图片明显程度可调（折叠）
+ */
+
+const PRESETS = [
+  '#5A84E7', '#4C7EF3', '#5C9EF0', '#6E86D9',
+  '#35B7A8', '#2E9E6B', '#7C6BE8', '#8E8E93',
+  '#E4903C', '#D98324', '#E878A6', '#B9CDFF',
+] as const
+
+const DEFAULT = {
+  accent: '#5A84E7',
+  accentAlpha: 100,
+  glassIntensity: 60,
+  bgOpacity: 30,
+}
+
+export default memo(() => {
+  const c = useParallaxColors()
+  const accent = (useSettingValue('theme.customAccent') as string) || DEFAULT.accent
+  const accentAlpha = Number(useSettingValue('theme.customAccentAlpha') ?? DEFAULT.accentAlpha)
+  const glassIntensity = Number(useSettingValue('theme.glassIntensity') ?? DEFAULT.glassIntensity)
+  const bgImage = (useSettingValue('theme.customBgImage') as string) || ''
+  const bgOpacity = Number(useSettingValue('theme.customBgOpacity') ?? DEFAULT.bgOpacity)
+
+  const [hexInput, setHexInput] = useState(accent)
+  const [picking, setPicking] = useState(false)
+  const applyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    setHexInput(accent)
+  }, [accent])
+
+  const writeAccent = useCallback((hex: string) => {
+    const next = hex.toUpperCase()
+    if (next === accent.toUpperCase()) return
+    updateSetting({ 'theme.customAccent': next })
+  }, [accent])
+
+  // 拖动调色盘时 90ms 节流写设置：既能实时看到界面变化，又不会每帧都触发全树重渲染
+  const handlePickerChange = useCallback((hex: string) => {
+    if (applyTimer.current) clearTimeout(applyTimer.current)
+    applyTimer.current = setTimeout(() => { writeAccent(hex) }, 90)
+  }, [writeAccent])
+
+  const handlePickerComplete = useCallback((hex: string) => {
+    if (applyTimer.current) clearTimeout(applyTimer.current)
+    writeAccent(hex)
+  }, [writeAccent])
+
+  const handleHex = useCallback(() => {
+    const next = hexInput.trim().startsWith('#') ? hexInput.trim() : `#${hexInput.trim()}`
+    if (!/^#[0-9a-fA-F]{6}$/.test(next)) {
+      toast('请输入 6 位十六进制颜色，如 #5A84E7')
+      return
+    }
+    writeAccent(next)
+  }, [hexInput, writeAccent])
+
+  const pickFromFile = useCallback(async() => {
+    const dir = `${privateStorageDirectoryPath}/themes`
+    try {
+      if (!await existsFile(dir)) await mkdir(dir)
+      const file = await selectFile({
+        mimeTypes: ['image/*'],
+        toPath: `${dir}/custom_bg_file.jpg`,
+      })
+      const path = file?.data
+      if (!path) return
+      updateSetting({ 'theme.customBgImage': path })
+      toast('已设置背景图片')
+    } catch (err: any) {
+      toast(`选择图片失败：${err?.message ?? '请重试'}`)
+    }
+  }, [])
+
+  const pickFromGallery = useCallback(async() => {
+    const path = await openImageGallery()
+    if (!path) return
+    updateSetting({ 'theme.customBgImage': path })
+    toast('已设置背景图片')
+  }, [])
+
+  const handleAddImage = useCallback(() => {
+    if (picking) return
+    setPicking(true)
+    void showMiniSheet({
+      title: '添加背景图片',
+      subtitle: '选择从哪里挑一张图',
+      items: [
+        { key: 'file', label: '系统文件管理器', icon: 'add_folder' },
+        { key: 'gallery', label: '手机相册 / 照片', icon: 'album' },
+      ],
+    }).then(key => {
+      setPicking(false)
+      if (key === 'file') void pickFromFile()
+      else if (key === 'gallery') void pickFromGallery()
+    })
+  }, [picking, pickFromFile, pickFromGallery])
+
+  const handleRemoveImage = useCallback(() => {
+    updateSetting({ 'theme.customBgImage': '' })
+    toast('已移除背景图片')
+  }, [])
+
+  const handleReset = useCallback(() => {
+    void showAppDialog({
+      title: '恢复默认主题',
+      message: '主色、透明度和背景图片都会回到默认值。',
+      actions: [
+        { key: 'cancel', text: '取消', kind: 'neutral' },
+        { key: 'ok', text: '恢复默认', kind: 'confirm' },
+      ],
+    }).then(key => {
+      if (key !== 'ok') return
+      updateSetting({
+        'theme.customAccent': DEFAULT.accent,
+        'theme.customAccentAlpha': DEFAULT.accentAlpha,
+        'theme.glassIntensity': DEFAULT.glassIntensity,
+        'theme.customBgImage': '',
+        'theme.customBgOpacity': DEFAULT.bgOpacity,
+      })
+      toast('已恢复默认主题')
+    })
+  }, [])
+
+  return (
+    <>
+      {/* 实时预览：整块跟着主色 / 玻璃变化，不用退出去看效果 */}
+      <View style={[styles.preview, { backgroundColor: c.glassCard, borderColor: c.glassBorder }]}>
+        <View style={[styles.previewBar, { backgroundColor: c.accent }]} />
+        <View style={styles.previewRow}>
+          <View style={[styles.previewTile, { backgroundColor: c.accent }]}>
+            <Icon name="album" size={19} color="#fff" />
+          </View>
+          <View style={styles.previewText}>
+            <Text size={14.5} color={c.label} style={styles.previewTitle}>实时预览</Text>
+            <Text size={10.5} color={c.label2} numberOfLines={1}>主色与玻璃会应用到所有页面</Text>
+          </View>
+          <View style={[styles.previewChip, { backgroundColor: c.accentSoft }]}>
+            <Text size={10.5} color={c.accentText}>{accent.toUpperCase()}</Text>
+          </View>
+        </View>
+        <View style={styles.previewChips}>
+          <View style={[styles.miniChip, { backgroundColor: c.accentSoft }]}>
+            <Text size={9.5} color={c.accentText}>文字</Text>
+          </View>
+          <View style={[styles.miniChip, { backgroundColor: c.fill }]}>
+            <Text size={9.5} color={c.label2}>胶囊</Text>
+          </View>
+          <View style={[styles.miniChip, styles.miniGlass, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
+            <Text size={9.5} color={c.label3}>玻璃卡</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.group}>
+        <Text size={11.5} color={c.label3} style={styles.groupTitle}>预设颜色</Text>
+        <View style={styles.presetGrid}>
+          {PRESETS.map(color => {
+            const active = color.toLowerCase() === accent.toLowerCase()
+            return (
+              <TouchableOpacity
+                key={color}
+                style={[styles.preset, { backgroundColor: color, borderColor: active ? c.label : 'transparent' }]}
+                activeOpacity={0.75}
+                onPress={() => { writeAccent(color) }}
+                accessibilityRole="button"
+                accessibilityLabel={`使用颜色 ${color}`}
+              >
+                {active ? <Icon name="checkbox-marked" size={13} color="#fff" /> : null}
+              </TouchableOpacity>
+            )
+          })}
+        </View>
+
+        <Text size={11.5} color={c.label3} style={styles.groupTitle}>拖动取色</Text>
+        <ColorPicker
+          color={accent}
+          onChange={handlePickerChange}
+          onChangeComplete={handlePickerComplete}
+        />
+
+        <View style={[styles.hexRow, { backgroundColor: c.fill }]}>
+          <View style={[styles.hexDot, { backgroundColor: accent }]} />
+          <TextInput
+            style={[styles.hexInput, { color: c.label }]}
+            value={hexInput}
+            onChangeText={setHexInput}
+            placeholder="#5A84E7"
+            placeholderTextColor={c.label3}
+            maxLength={7}
+            autoCapitalize="characters"
+            onSubmitEditing={handleHex}
+          />
+          <TouchableOpacity style={[styles.hexBtn, { backgroundColor: c.accent }]} activeOpacity={0.8} onPress={handleHex}>
+            <Text size={11.5} color="#fff" style={styles.hexBtnText}>应用</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <FoldSection
+        title="透明度与玻璃质感"
+        desc={`主色 ${accentAlpha}% · 玻璃 ${glassIntensity}%`}
+        icon="eraser"
+      >
+        <SliderRow
+          label="主色不透明度"
+          value={accentAlpha}
+          min={20}
+          max={100}
+          step={5}
+          suffix="%"
+          onComplete={v => { updateSetting({ 'theme.customAccentAlpha': v }) }}
+        />
+        <SliderRow
+          label="玻璃质感强度"
+          value={glassIntensity}
+          min={0}
+          max={100}
+          step={5}
+          suffix="%"
+          onComplete={v => { updateSetting({ 'theme.glassIntensity': v }) }}
+        />
+        <Text size={10.5} color={c.label3} style={styles.hint}>
+          玻璃强度越高，卡片越通透、高光越明显；所有页面的卡片、导航栏、弹窗都会一起变化。
+        </Text>
+      </FoldSection>
+
+      <FoldSection
+        title="背景图片"
+        desc={bgImage ? `已设置 · 明显程度 ${bgOpacity}%` : '从系统文件或相册选一张图'}
+        icon="album"
+      >
+        {bgImage
+          ? (
+              <View style={styles.bgRow}>
+                <Image source={{ uri: toImageUri(bgImage) }} style={styles.bgThumb} resizeMode="cover" />
+                <View style={styles.bgText}>
+                  <Text size={12} color={c.label} numberOfLines={1}>已设置自定义背景</Text>
+                  <Text size={10} color={c.label3} numberOfLines={2}>{bgImage}</Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.iconBtn, { backgroundColor: c.fill }]}
+                  activeOpacity={0.6}
+                  onPress={handleRemoveImage}
+                >
+                  <Icon name="close" size={12} color={c.label2} />
+                </TouchableOpacity>
+              </View>
+            )
+          : null}
+        <TouchableOpacity
+          style={[styles.addBtn, { backgroundColor: c.accentSoft, borderColor: c.glassBorderSoft }]}
+          activeOpacity={0.7}
+          onPress={handleAddImage}
+        >
+          <Icon name="add_folder" size={14} color={c.accentText} />
+          <Text size={12.5} color={c.accentText} style={styles.addBtnText}>
+            {bgImage ? '重新选择图片（系统文件 / 相册）' : '添加图片（系统文件 / 相册）'}
+          </Text>
+        </TouchableOpacity>
+        <SliderRow
+          label="图片明显程度"
+          value={bgOpacity}
+          min={0}
+          max={100}
+          step={5}
+          suffix="%"
+          onComplete={v => { updateSetting({ 'theme.customBgOpacity': v }) }}
+        />
+      </FoldSection>
+
+      <TouchableOpacity style={[styles.resetBtn, { borderColor: c.glassBorderSoft }]} activeOpacity={0.7} onPress={handleReset}>
+        <Icon name="available_updates" size={12} color={c.label2} />
+        <Text size={12} color={c.label2} style={styles.resetText}>恢复默认主题</Text>
+      </TouchableOpacity>
+    </>
+  )
+})
+
+const styles = createStyle({
+  preview: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 4,
+    overflow: 'hidden',
+  },
+  previewBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    right: 0,
+    height: 3,
+  },
+  previewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
+  previewTile: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewText: {
+    flex: 1,
+  },
+  previewTitle: {
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  previewChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 9,
+  },
+  previewChips: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 10,
+  },
+  miniChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 9,
+  },
+  miniGlass: {
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  group: {
+    marginTop: 10,
+  },
+  groupTitle: {
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    paddingTop: 6,
+    paddingBottom: 6,
+  },
+  presetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 9,
+    marginBottom: 4,
+  },
+  preset: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 13,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginTop: 10,
+  },
+  hexDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+  },
+  hexInput: {
+    flex: 1,
+    height: 32,
+    fontSize: 13,
+  },
+  hexBtn: {
+    paddingHorizontal: 12,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hexBtnText: {
+    fontWeight: '700',
+  },
+  hint: {
+    lineHeight: 15,
+    paddingTop: 4,
+    paddingBottom: 4,
+  },
+  bgRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+  },
+  bgThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+  },
+  bgText: {
+    flex: 1,
+  },
+  iconBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 11,
+    marginBottom: 2,
+  },
+  addBtnText: {
+    fontWeight: '600',
+  },
+  resetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  resetText: {
+    fontWeight: '600',
+  },
+})

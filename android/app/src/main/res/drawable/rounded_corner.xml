@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 保留兼容：桌面歌词窗口已改为代码里直接设置 Color.TRANSPARENT，这里也不再铺任何底色 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+  <solid android:color="#00000000" />
+  <corners android:radius="14dp" />
+</shape>

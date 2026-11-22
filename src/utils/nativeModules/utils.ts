@@ -1,0 +1,145 @@
+import { AppState, NativeEventEmitter, NativeModules } from 'react-native'
+
+const { UtilsModule } = NativeModules
+
+export const exitApp = UtilsModule.exitApp
+
+export const getSupportedAbis = UtilsModule.getSupportedAbis
+
+export const installApk = (filePath: string, fileProviderAuthority: string) => UtilsModule.installApk(filePath, fileProviderAuthority)
+
+/** 用系统文件管理器打开目录，返回是否成功拉起 */
+export const openFolder = async(path: string): Promise<boolean> => {
+  try {
+    return await UtilsModule.openFolder(path) as boolean
+  } catch {
+    return false
+  }
+}
+
+
+export const screenkeepAwake = () => {
+  if (global.lx.isScreenKeepAwake) return
+  global.lx.isScreenKeepAwake = true
+  UtilsModule.screenkeepAwake()
+}
+export const screenUnkeepAwake = () => {
+  // console.log('screenUnkeepAwake')
+  if (!global.lx.isScreenKeepAwake) return
+  global.lx.isScreenKeepAwake = false
+  UtilsModule.screenUnkeepAwake()
+}
+
+export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promise<string>
+
+/** 自定义主题：拉起系统相册选图，返回复制到应用私有目录后的持久路径 */
+export const openImageGallery = async(): Promise<string | null> => {
+  try {
+    return await UtilsModule.openImageGallery() as string | null
+  } catch {
+    return null
+  }
+}
+
+export const getDeviceName = async(): Promise<string> => {
+  return UtilsModule.getDeviceName().then((deviceName: string) => deviceName || 'Unknown')
+}
+
+export interface DeviceAudioOutput {
+  type: number
+  productName: string
+  sampleRates: number[]
+}
+
+export interface DeviceAudioCapabilities {
+  sampleRate: number
+  framesPerBuffer: number
+  lowLatency: boolean
+  proAudio: boolean
+  sdkInt: number
+  device: string
+  outputs: DeviceAudioOutput[]
+  codecs: string[]
+}
+
+/** 读取设备音频输出能力（采样率 / 输出设备 / 解码格式） */
+export const getAudioCapabilities = async(): Promise<DeviceAudioCapabilities | null> => {
+  try {
+    return await UtilsModule.getAudioCapabilities() as DeviceAudioCapabilities
+  } catch {
+    return null
+  }
+}
+
+export const isNotificationsEnabled = UtilsModule.isNotificationsEnabled as () => Promise<boolean>
+
+export const requestNotificationPermission = async() => new Promise<boolean>((resolve) => {
+  let subscription = AppState.addEventListener('change', (state) => {
+    if (state != 'active') return
+    subscription.remove()
+    setTimeout(() => {
+      void isNotificationsEnabled().then(resolve)
+    }, 1000)
+  })
+  UtilsModule.openNotificationPermissionActivity().then((result: boolean) => {
+    if (result) return
+    subscription.remove()
+    resolve(false)
+  })
+})
+
+export const shareText = async(shareTitle: string, title: string, text: string): Promise<void> => {
+  UtilsModule.shareText(shareTitle, title, text)
+}
+
+export const getSystemLocales = async(): Promise<string> => {
+  return UtilsModule.getSystemLocales()
+}
+
+export const onScreenStateChange = (handler: (state: 'ON' | 'OFF') => void): () => void => {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  const eventEmitter = new NativeEventEmitter(UtilsModule)
+  const eventListener = eventEmitter.addListener('screen-state', event => {
+    handler(event.state as 'ON' | 'OFF')
+  })
+
+  return () => {
+    eventListener.remove()
+  }
+}
+
+export const getWindowSize = async(): Promise<{ width: number, height: number }> => {
+  return UtilsModule.getWindowSize()
+}
+
+export const onWindowSizeChange = (handler: (size: { width: number, height: number }) => void): () => void => {
+  UtilsModule.listenWindowSizeChanged()
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  const eventEmitter = new NativeEventEmitter(UtilsModule)
+  const eventListener = eventEmitter.addListener('screen-size-changed', event => {
+    handler(event as { width: number, height: number })
+  })
+
+  return () => {
+    eventListener.remove()
+  }
+}
+
+export const isIgnoringBatteryOptimization = async(): Promise<boolean> => {
+  return UtilsModule.isIgnoringBatteryOptimization()
+}
+
+export const requestIgnoreBatteryOptimization = async() => new Promise<boolean>((resolve) => {
+  let subscription = AppState.addEventListener('change', (state) => {
+    if (state != 'active') return
+    subscription.remove()
+    setTimeout(() => {
+      void isIgnoringBatteryOptimization().then(resolve)
+    }, 1000)
+  })
+  UtilsModule.requestIgnoreBatteryOptimization().then((result: boolean) => {
+    if (result) return
+    subscription.remove()
+    resolve(false)
+  })
+})
