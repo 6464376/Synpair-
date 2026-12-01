@@ -193,6 +193,15 @@ declare global {
       'theme.customBgOpacity': number
 
       /**
+       * 背景模式：default=默认壁纸 / transparent=透明纯色 / custom=自定义颜色
+       */
+      'theme.bgMode': 'default' | 'transparent' | 'custom'
+      /**
+       * 自定义背景颜色（bgMode=custom 时生效，十六进制色值）
+       */
+      'theme.bgColor': string
+
+      /**
        * 字体阴影
        */
       'theme.fontShadow': boolean

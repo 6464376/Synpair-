@@ -141,6 +141,8 @@ const defaultSetting: LX.AppSetting = {
   'theme.glassTint': '',
   'theme.customBgImage': '',
   'theme.customBgOpacity': 30,
+  'theme.bgMode': 'default',
+  'theme.bgColor': '',
   'theme.fontShadow': false,
 }
 

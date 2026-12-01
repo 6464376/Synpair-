@@ -28,76 +28,93 @@ export default ({ children }: Props) => {
   const pic = useBgPic()
   const customBg = (useSettingValue('theme.customBgImage') as string) || ''
   const bgOpacity = Math.min(1, Math.max(0, Number(useSettingValue('theme.customBgOpacity') ?? 30) / 100))
+  // 背景模式：default / transparent / custom
+  const bgMode = (useSettingValue('theme.bgMode') as string) || 'default'
+  const bgColor = (useSettingValue('theme.bgColor') as string) || ''
   // 动态背景「明显程度」：0 接近纯色底，100 几乎完整显示专辑封面
   const intensity = Math.min(100, Math.max(0, Number(useSettingValue('theme.dynamicBgIntensity')) || 50)) / 100
   const blurRadius = Math.max(4, Math.round(BLUR_RADIUS + 10 - 24 * intensity))
   const overlayOpacity = Math.max(0.28, Math.min(0.94, 0.94 - 0.58 * intensity))
   const wh = { width: windowSize.width, height: windowSize.height }
 
+  // 透明模式：不显示默认底图、光斑和动态封面，只留一块接近透明的纯色底。
+  // 自定义颜色：用用户选的纯色铺满，也不显示默认底图和光斑。
+  const flatMode = bgMode === 'transparent' || bgMode === 'custom'
+  const flatColor = bgMode === 'custom' && bgColor ? bgColor : (theme.isDark ? '#0D0D0F' : '#F5F7FB')
+
   return (
     <>
       <SizeView />
       <View style={styles.root}>
-        {/* 最底层：默认主题底图，保证任何情况下都有底色 */}
-        <Image
-          style={[styles.bg, wh]}
-          source={require('@/resources/images/tunewithu_bg.png')}
-          resizeMode="cover"
-        />
-
-        {customBg
+        {flatMode
           ? (
-              <Image
-                source={{ uri: toImageUri(customBg) }}
-                style={[styles.bg, wh, { opacity: bgOpacity }]}
-                resizeMode="cover"
-                blurRadius={Math.max(0, Math.round(8 - 6 * intensity))}
-              />
+              // 透明 / 自定义颜色：纯色底，不再叠加默认壁纸、动态封面和光斑
+              <View style={[styles.bg, wh, { backgroundColor: flatColor }]} />
             )
-          : pic
-            ? (
-                <ImageBackground
-                  style={[styles.bg, wh, { backgroundColor: theme['c-content-background'] }]}
-                  source={{ uri: pic, headers: defaultHeaders }}
+          : (
+              <>
+                {/* 最底层：默认主题底图，保证任何情况下都有底色 */}
+                <Image
+                  style={[styles.bg, wh]}
+                  source={require('@/resources/images/tunewithu_bg.png')}
                   resizeMode="cover"
-                  blurRadius={blurRadius}
-                >
-                  <View style={[styles.cover, { backgroundColor: theme['c-content-background'], opacity: overlayOpacity }]} />
-                </ImageBackground>
-              )
-            : null}
+                />
 
-        {/* 彩色光斑：给磨砂玻璃卡片提供可透出的色彩层次，否则玻璃就是一块白板。
-            必须在自定义背景/动态封面之上，否则会被盖住，玻璃又变回白板。
-            用带真实柔边渐隐的 PNG，而不是纯色圆，才有「光晕透过玻璃」的感觉 */}
-        <View style={[styles.glowLayer, wh]} pointerEvents="none">
-          <Image
-            source={require('@/resources/images/glow_blue.png')}
-            style={[styles.glow, styles.glowA, { opacity: theme.isDark ? 0.9 : 0.95 }]}
-            resizeMode="stretch"
-          />
-          <Image
-            source={require('@/resources/images/glow_violet.png')}
-            style={[styles.glow, styles.glowB, { opacity: theme.isDark ? 0.85 : 0.9 }]}
-            resizeMode="stretch"
-          />
-          <Image
-            source={require('@/resources/images/glow_cyan.png')}
-            style={[styles.glow, styles.glowC, { opacity: theme.isDark ? 0.8 : 0.85 }]}
-            resizeMode="stretch"
-          />
-          {/* 底部暖光 + 左下冷光：播放条和导航下方也有色彩可透 */}
-          <Image
-            source={require('@/resources/images/glow_rose.png')}
-            style={[styles.glow, styles.glowD, { opacity: theme.isDark ? 0.7 : 0.8 }]}
-            resizeMode="stretch"
-          />
-          <Image
-            source={require('@/resources/images/glow_blue.png')}
-            style={[styles.glow, styles.glowE, { opacity: theme.isDark ? 0.75 : 0.85 }]}
-            resizeMode="stretch"
-          />
-        </View>
+                {customBg
+                  ? (
+                      <Image
+                        source={{ uri: toImageUri(customBg) }}
+                        style={[styles.bg, wh, { opacity: bgOpacity }]}
+                        resizeMode="cover"
+                        blurRadius={Math.max(0, Math.round(8 - 6 * intensity))}
+                      />
+                    )
+                  : pic
+                    ? (
+                        <ImageBackground
+                          style={[styles.bg, wh, { backgroundColor: theme['c-content-background'] }]}
+                          source={{ uri: pic, headers: defaultHeaders }}
+                          resizeMode="cover"
+                          blurRadius={blurRadius}
+                        >
+                          <View style={[styles.cover, { backgroundColor: theme['c-content-background'], opacity: overlayOpacity }]} />
+                        </ImageBackground>
+                      )
+                    : null}
+
+                {/* 彩色光斑：给磨砂玻璃卡片提供可透出的色彩层次，否则玻璃就是一块白板。
+                    必须在自定义背景/动态封面之上，否则会被盖住，玻璃又变回白板。
+                    用带真实柔边渐隐的 PNG，而不是纯色圆，才有「光晕透过玻璃」的感觉 */}
+                <View style={[styles.glowLayer, wh]} pointerEvents="none">
+                  <Image
+                    source={require('@/resources/images/glow_blue.png')}
+                    style={[styles.glow, styles.glowA, { opacity: theme.isDark ? 0.9 : 0.95 }]}
+                    resizeMode="stretch"
+                  />
+                  <Image
+                    source={require('@/resources/images/glow_violet.png')}
+                    style={[styles.glow, styles.glowB, { opacity: theme.isDark ? 0.85 : 0.9 }]}
+                    resizeMode="stretch"
+                  />
+                  <Image
+                    source={require('@/resources/images/glow_cyan.png')}
+                    style={[styles.glow, styles.glowC, { opacity: theme.isDark ? 0.8 : 0.85 }]}
+                    resizeMode="stretch"
+                  />
+                  {/* 底部暖光 + 左下冷光：播放条和导航下方也有色彩可透 */}
+                  <Image
+                    source={require('@/resources/images/glow_rose.png')}
+                    style={[styles.glow, styles.glowD, { opacity: theme.isDark ? 0.7 : 0.8 }]}
+                    resizeMode="stretch"
+                  />
+                  <Image
+                    source={require('@/resources/images/glow_blue.png')}
+                    style={[styles.glow, styles.glowE, { opacity: theme.isDark ? 0.75 : 0.85 }]}
+                    resizeMode="stretch"
+                  />
+                </View>
+              </>
+            )}
 
         <View style={styles.content}>{children}</View>
       </View>

@@ -99,12 +99,12 @@ const SectionHead = ({ title, actionText, onAction }: { title: string, actionTex
   const c = useParallaxColors()
   return (
     <View style={styles.sectionHead}>
-      <Text size={19} color={c.label} style={styles.sectionTitle}>{title}</Text>
+      <Text size={21} color={c.label} style={styles.sectionTitle}>{title}</Text>
       {actionText
         ? (
           <TouchableOpacity onPress={onAction} activeOpacity={0.6} style={styles.moreBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text size={12.5} color={c.accentText} style={styles.moreText}>{actionText}</Text>
-            <Icon name="chevron-right" size={11} color={c.accentText} />
+            <Text size={13} color={c.accentText} style={styles.moreText}>{actionText}</Text>
+            <Icon name="chevron-right" size={12} color={c.accentText} />
           </TouchableOpacity>
           )
         : null}
@@ -124,6 +124,7 @@ export default () => {
   const metroPress = useSettingValue('ui.metroTilePress')
   const [source, setSource] = useState<Source>('kw')
   const [refreshing, setRefreshing] = useState(false)
+  const [recommend, setRecommend] = useState<ListInfoItem[]>([])
   const [latest, setLatest] = useState<ListInfoItem[]>([])
   const [hot, setHot] = useState<ListInfoItem[]>([])
   const [recSongs, setRecSongs] = useState<OnlineSong[]>(() => [])
@@ -207,6 +208,7 @@ export default () => {
     }
 
     return (async() => {
+      const recommendList = await fetchSafe(sorts.recommend)
       let latestList = await fetchSafe(sorts.latest, sorts.latestPage)
       const hotList = await fetchSafe(sorts.hot)
       if (reqId !== reqIdRef.current) return
@@ -221,6 +223,10 @@ export default () => {
         const offset = Math.min(Math.ceil(hotList.length / 2), hotList.length - 1)
         latestList = hotList.slice(offset)
       }
+      // 编辑推荐：取推荐分类的第 1 个（或前几个）歌单做大横幅。
+      // 若推荐分类和最新/最热是同一个 sortId，resultCache 已复用同一份数据。
+      const recommendPick = (recommendList.length ? recommendList : (hotList.length ? hotList : latestList)).slice(0, 3)
+      setRecommend(recommendPick)
       setLatest(latestList)
       setHot(hotList)
     })().finally(() => {
@@ -432,6 +438,43 @@ export default () => {
         fontSize={13}
       />
 
+      {/* 编辑推荐：横向大横幅卡片，封面 + 标题 + 作者，点开进歌单 */}
+      {recommend.length
+        ? (
+          <>
+            <SectionHead title="编辑推荐" />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.rail}
+              decelerationRate="fast"
+            >
+              {recommend.map(item => (
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={0.82}
+                  style={[styles.editorCard, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
+                  onPress={() => { handleOpenDetail(item) }}
+                >
+                  <Image
+                    url={item.img}
+                    nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${item.id}`}
+                    style={styles.editorCover}
+                  />
+                  <View style={styles.editorText}>
+                    <Text size={15} color={c.label} style={styles.editorTitle} numberOfLines={2}>{item.name}</Text>
+                    {item.author ? <Text size={12} color={c.label3} numberOfLines={1} style={styles.editorAuthor}>{item.author}</Text> : null}
+                  </View>
+                  <View style={[styles.editorPlay, { backgroundColor: c.accent }]}>
+                    <Icon name="play" size={16} color="#fff" />
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+          )
+        : null}
+
 
       {recent.length
         ? (
@@ -493,7 +536,12 @@ export default () => {
             </ScrollView>
           </>
           )
-        : null}
+        : (
+          <>
+            <SectionHead title="推荐歌曲" />
+            <Text size={12} color={c.label3} style={styles.emptyHint}>推荐加载中或该音源暂不支持，下拉可重试</Text>
+          </>
+          )}
 
       <SectionHead title="最新上架" actionText="查看全部" onAction={() => { setExpanded({ title: '最新上架', list: latest }) }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
@@ -607,6 +655,38 @@ const styles = StyleSheet.create({
   recentTitle: {
     marginTop: 7,
     fontWeight: '700',
+  },
+  // 编辑推荐横幅卡片
+  editorCard: {
+    width: 300,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 12,
+  },
+  editorCover: {
+    width: 64,
+    height: 64,
+    borderRadius: 12,
+  },
+  editorText: {
+    flex: 1,
+  },
+  editorTitle: {
+    fontWeight: '700',
+    lineHeight: 20,
+  },
+  editorAuthor: {
+    marginTop: 5,
+  },
+  editorPlay: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyHint: {
     paddingHorizontal: PAGE_PADDING,

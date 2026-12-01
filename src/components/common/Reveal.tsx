@@ -14,7 +14,7 @@ import { Animated, Easing, type StyleProp, type ViewStyle } from 'react-native'
  * 只动 opacity / transform，全部走原生驱动，长列表也不掉帧；
  * 动画只跑一次（Animated.Value 记在 ref 里），滚动复用不会反复闪。
  */
-export default memo(({ children, index = 0, distance = 16, duration = 300, style }: {
+export default memo(({ children, index = 0, distance = 22, duration = 360, style }: {
   children: React.ReactNode
   index?: number
   distance?: number
@@ -23,11 +23,11 @@ export default memo(({ children, index = 0, distance = 16, duration = 300, style
 }) => {
   const progress = useRef(new Animated.Value(0)).current
   const offset = useRef(new Animated.Value(0)).current
-  const scale = useRef(new Animated.Value(0.96)).current
+  const scale = useRef(new Animated.Value(0.94)).current
 
   useEffect(() => {
-    // 前 12 行错峰，再往后统一延迟，避免长列表最后几行等太久
-    const delay = Math.min(index, 12) * 20
+    // 前 15 行错峰，再往后统一延迟，让「逐条弹入」的层次感更明显
+    const delay = Math.min(index, 15) * 26
 
     const fade = Animated.timing(progress, {
       toValue: 1,
@@ -39,19 +39,19 @@ export default memo(({ children, index = 0, distance = 16, duration = 300, style
     const slide = Animated.spring(offset, {
       toValue: 0,
       delay,
-      friction: 7,
-      tension: 60,
+      friction: 6,
+      tension: 55,
       useNativeDriver: true,
     })
     const zoom = Animated.spring(scale, {
       toValue: 1,
       delay,
       friction: 6,
-      tension: 80,
+      tension: 75,
       useNativeDriver: true,
     })
     offset.setValue(distance)
-    scale.setValue(0.96)
+    scale.setValue(0.94)
     Animated.parallel([fade, slide, zoom]).start()
     return () => { fade.stop(); slide.stop(); zoom.stop() }
   }, [progress, offset, scale, index, distance, duration])

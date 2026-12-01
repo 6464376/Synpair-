@@ -18,7 +18,6 @@ import { reportScroll } from '@/utils/scrollDirection'
 import { useBottomScrollPadding } from '@/utils/scrollPadding'
 import { useGlassScrollBar } from '@/components/common/GlassScrollBar'
 import Reveal from '@/components/common/Reveal'
-import ScrollEdgeFade from '@/components/common/ScrollEdgeFade'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
 
@@ -306,8 +305,6 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         getItemLayout={getItemLayout}
       />
       {scrollBar.scrollBar}
-      {/* 列表上下边缘渐进雾化：滚动时内容在边缘柔和淡出（ProNotes Haze 观感） */}
-      <ScrollEdgeFade />
     </View>
   )
 })

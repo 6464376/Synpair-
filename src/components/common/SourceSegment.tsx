@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native'
+import {
+  Animated,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 
 import Text from './Text'
 import { useParallaxColors } from '@/theme/parallaxColors'
@@ -32,8 +41,13 @@ interface Props {
 }
 
 /**
- * 音源分段控件：一整段圆角底槽，音源均分宽度，选中的那一段有一块高亮滑块，
- * 用 Animated.spring 平滑滑动到位。点任一段直接切换平台（不弹窗）。
+ * 音源分段控件：一整段圆角底槽 + 选中段滑动高亮，点一下直接切平台。
+ *
+ * 自适应两种形态：
+ * 1. 均分分段：音源少、每段能完整放下文字时，均分铺满整行，滑块平滑滑动。
+ * 2. 横向滚动胶囊：音源多、均分后文字会被截断（如 4 字中文名）时，
+ *    自动降级为「每段按文字自适应宽度 + 可横向滚动」，保证平台名永远完整显示。
+ *
  * 「现在就听」和「搜索」共用，保证风格统一。
  */
 export default function SourceSegment({
@@ -48,7 +62,6 @@ export default function SourceSegment({
 }: Props) {
   const c = useParallaxColors()
   const slide = useRef(new Animated.Value(0)).current
-  // 实测宽度：优先用 onLayout 拿到容器真实宽度，再均分；没拿到时退回 containerWidth
   const [measuredWidth, setMeasuredWidth] = useState(0)
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -58,11 +71,23 @@ export default function SourceSegment({
 
   const effectiveWidth = measuredWidth || containerWidth
 
-  const segmentWidth = useMemo(() => {
+  // 单段最小宽度：4 字中文名 + 左右内边距，保证文字不被截断。
+  // 粗略估算：中文约 1 字 = fontSize px，4 字 = 4*fontSize，再加 24px 内边距。
+  const minSegmentWidth = fontSize * 4 + 24
+
+  // 均分宽度（正确扣除 track 自身 padding GAP*2 和 rail 的 horizontalPadding）
+  const dividedWidth = useMemo(() => {
     if (items.length < 2) return 0
     const width = effectiveWidth || 375
-    return Math.round((width - horizontalPadding * 2 - GAP * (items.length - 1)) / items.length)
+    const inner = width - horizontalPadding * 2 - GAP * 2
+    return Math.floor((inner - GAP * (items.length - 1)) / items.length)
   }, [items.length, effectiveWidth, horizontalPadding])
+
+  // 是否够均分：均分后每段 >= 最小宽度，就均分；否则横向滚动
+  const scrollable = items.length >= 2 && dividedWidth < minSegmentWidth
+
+  // 每段实际宽度：均分用 dividedWidth；横向滚动按文字自适应（4字 + 内边距）
+  const segmentWidth = scrollable ? minSegmentWidth : dividedWidth
 
   const activeIndex = items.findIndex(s => s.action === active)
 
@@ -78,45 +103,62 @@ export default function SourceSegment({
 
   if (items.length < 2 || segmentWidth <= 0) return null
 
+  const renderItem = (item: SourceSegmentItem) => {
+    const isActive = item.action === active
+    return (
+      <TouchableOpacity
+        key={String(item.action)}
+        style={[styles.item, { width: segmentWidth, height }]}
+        activeOpacity={0.7}
+        onPress={() => { if (item.action !== active) onChange(item.action) }}
+        accessibilityRole="button"
+        accessibilityLabel={`切换到 ${item.label}`}
+        accessibilityState={{ selected: isActive }}
+      >
+        <Text
+          size={fontSize}
+          color={isActive ? c.accentText : c.label2}
+          style={isActive ? styles.textActive : styles.text}
+          numberOfLines={1}
+        >
+          {item.label}
+        </Text>
+      </TouchableOpacity>
+    )
+  }
+
+  const track = (
+    <View style={[styles.track, { backgroundColor: c.fill, borderColor: c.glassBorderSoft }]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.thumb,
+          {
+            width: segmentWidth,
+            backgroundColor: c.accentSoft,
+            borderColor: c.accent,
+            transform: [{ translateX: slide }],
+          },
+        ]}
+      />
+      {items.map(renderItem)}
+    </View>
+  )
+
   return (
     <View style={[styles.rail, { paddingHorizontal: horizontalPadding }, style]} onLayout={onLayout}>
-      <View style={[styles.track, { backgroundColor: c.fill, borderColor: c.glassBorderSoft }]}>
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.thumb,
-            {
-              width: segmentWidth,
-              backgroundColor: c.accentSoft,
-              borderColor: c.accent,
-              transform: [{ translateX: slide }],
-            },
-          ]}
-        />
-        {items.map(item => {
-          const isActive = item.action === active
-          return (
-            <TouchableOpacity
-              key={String(item.action)}
-              style={[styles.item, { width: segmentWidth, height }]}
-              activeOpacity={0.7}
-              onPress={() => { if (item.action !== active) onChange(item.action) }}
-              accessibilityRole="button"
-              accessibilityLabel={`切换到 ${item.label}`}
-              accessibilityState={{ selected: isActive }}
+      {scrollable
+        ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="always"
+              contentContainerStyle={styles.scrollContent}
             >
-              <Text
-                size={fontSize}
-                color={isActive ? c.accentText : c.label2}
-                style={isActive ? styles.textActive : styles.text}
-                numberOfLines={1}
-              >
-                {item.label}
-              </Text>
-            </TouchableOpacity>
+              {track}
+            </ScrollView>
           )
-        })}
-      </View>
+        : track}
     </View>
   )
 }
@@ -125,6 +167,9 @@ const styles = createStyle({
   rail: {
     paddingTop: 2,
     paddingBottom: 10,
+  },
+  scrollContent: {
+    flexGrow: 0,
   },
   track: {
     flexDirection: 'row',
