@@ -49,9 +49,28 @@
           <data android:mimeType="application/ogg"/>
           <data android:mimeType="application/x-ogg"/>
         </intent-filter>
-        <intent-filter>
+        <!-- 系统「默认音乐应用」：APP_MUSIC 是系统设置里选默认音乐播放器时匹配的类别。
+             部分机型（MIUI/HyperOS、ColorOS）会按 priority 择优，这里给到最高，
+             否则会和 QQ 音乐等第三方播放器随机/固定分给后者。 -->
+        <intent-filter android:priority="2147483647">
           <action android:name="android.intent.action.MAIN" />
           <category android:name="android.intent.category.APP_MUSIC" />
+          <category android:name="android.intent.category.DEFAULT" />
+        </intent-filter>
+        <!-- 老式播放器入口：车机、耳机、部分系统音乐控件仍会发这个 action -->
+        <intent-filter android:priority="2147483647">
+          <action android:name="android.intent.action.MUSIC_PLAYER" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <category android:name="android.intent.category.APP_MUSIC" />
+        </intent-filter>
+        <!-- 语音助手 / 车机 / 系统搜索「播放某首歌」 -->
+        <intent-filter android:priority="1000">
+          <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+          <category android:name="android.intent.category.DEFAULT" />
+        </intent-filter>
+        <intent-filter android:priority="1000">
+          <action android:name="android.intent.action.MEDIA_SEARCH" />
+          <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
         <intent-filter>
           <action android:name="com.cyanogenmod.eleven.AUDIO_PLAYER"/>
@@ -104,5 +123,26 @@
           android:name="android.support.FILE_PROVIDER_PATHS"
           android:resource="@xml/file_paths" />
       </provider>
+
+      <!-- 桌面小组件：显示当前歌曲，支持播放控制（按钮功能可自定义）
+           exported 必须为 true：桌面（另一个应用）需要通过系统去绑定这个 receiver，
+           为 false 时 Android 12+ 会直接拒绝，桌面就会提示「无法添加组件」。 -->
+      <receiver
+        android:name=".widget.NowPlayingWidgetProvider"
+        android:exported="true"
+        android:label="@string/app_name">
+        <intent-filter>
+          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          <action android:name="com.tunewithu.music.widget.PREV" />
+          <action android:name="com.tunewithu.music.widget.TOGGLE" />
+          <action android:name="com.tunewithu.music.widget.NEXT" />
+          <action android:name="com.tunewithu.music.widget.REWIND" />
+          <action android:name="com.tunewithu.music.widget.FORWARD" />
+          <action android:name="com.tunewithu.music.widget.STOP" />
+        </intent-filter>
+        <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/widget_now_playing_info" />
+      </receiver>
     </application>
 </manifest>

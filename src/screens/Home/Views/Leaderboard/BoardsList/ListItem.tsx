@@ -86,7 +86,7 @@ export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMe
               </View>
               <View style={[styles.skeleton, { width: i === 0 ? '72%' : i === 1 ? '58%' : '64%' }]} />
             </View>
-          ))}
+            ))}
       </View>
     </TouchableOpacity>
   )

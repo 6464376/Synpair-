@@ -1,5 +1,5 @@
-import { memo, useState } from 'react'
-import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import { memo } from 'react'
+import { View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -7,69 +7,64 @@ import { useParallaxColors } from '@/theme/parallaxColors'
 import { createStyle } from '@/utils/tools'
 
 /**
- * 设置页折叠分组：默认收起，点开才渲染内容。
- * 用于把「设备音质 / 平台检测 / 调色盘 / 背景图」这类进阶项收起来，
- * 避免一进页面就是一大坨控件。
+ * 设置页「子分组」标题（不再折叠）
+ *
+ * 之前这里是「默认收起、点开才渲染」的折叠头，展开态和收起态来回切很乱。
+ * 现在改成纯展示型的小标题 + 说明：内容永远平铺在下面，
+ * 用一条左侧色块 / 图标做视觉锚点，把进阶项和普通项在视觉上分开即可，
+ * 不再需要收起动作。
  */
-export default memo(({ title, desc, icon, children, defaultOpen = false }: {
+export default memo(({ title, desc, icon, dot, children }: {
   title: string
   desc: string
-  icon: string
+  icon?: string
+  /** 传入颜色时用色块代替图标（主题配色用） */
+  dot?: string
   children: React.ReactNode
-  defaultOpen?: boolean
 }) => {
   const c = useParallaxColors()
-  const [open, setOpen] = useState(defaultOpen)
 
   return (
     <View style={styles.wrap}>
-      <TouchableOpacity
-        style={[styles.head, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
-        activeOpacity={0.65}
-        onPress={() => { setOpen(v => !v) }}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-      >
-        <View style={[styles.icon, { backgroundColor: c.accentSoft }]}>
-          <Icon name={icon} size={15} color={c.accentText} />
+      <View style={styles.head}>
+        <View style={[styles.icon, { backgroundColor: dot ?? c.accentSoft }]}>
+          {dot
+            ? <View style={styles.dotInner} />
+            : <Icon name={icon ?? 'setting'} size={15} color={c.accentText} />}
         </View>
         <View style={styles.text}>
           <Text size={14} color={c.label} style={styles.title}>{title}</Text>
           <Text size={10.5} color={c.label3} numberOfLines={1}>{desc}</Text>
         </View>
-        <Icon
-          name="chevron-right"
-          size={14}
-          color={c.label3}
-          style={open ? styles.chevronOpen : undefined}
-        />
-      </TouchableOpacity>
-      {open
-        ? <View style={styles.body}>{children}</View>
-        : null}
+      </View>
+      <View style={styles.body}>{children}</View>
     </View>
   )
 })
 
 const styles = createStyle({
   wrap: {
-    marginTop: 12,
+    marginTop: 14,
   },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    paddingHorizontal: 2,
+    paddingBottom: 8,
   },
   icon: {
-    width: 32,
-    height: 32,
-    borderRadius: 11,
+    width: 30,
+    height: 30,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dotInner: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255,255,255,0.88)',
   },
   text: {
     flex: 1,
@@ -78,10 +73,5 @@ const styles = createStyle({
     fontWeight: '700',
     marginBottom: 2,
   },
-  chevronOpen: {
-    transform: [{ rotate: '90deg' }],
-  },
-  body: {
-    paddingTop: 8,
-  },
+  body: {},
 })

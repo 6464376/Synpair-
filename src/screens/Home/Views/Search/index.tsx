@@ -8,7 +8,7 @@ import searchSonglistState from '@/store/search/songlist/state'
 import { getSearchSetting, saveSearchSetting } from '@/utils/data'
 import { createStyle } from '@/utils/tools'
 import List, { type ListType } from './List'
-import { addHistoryWord } from '@/core/search/search'
+import { addHistoryWord, setSearchText } from '@/core/search/search'
 
 /**
  * 搜索
@@ -74,6 +74,9 @@ export default () => {
 
   const handleSearch = (text: string) => {
     const keyword = text.trim()
+    // 记到全局搜索状态里：切「歌单 / 单曲」或换音源时就能直接用这句重新搜，
+    // 不会再把输入框清空、要用户重新打一遍。
+    setSearchText(keyword)
     headerBarRef.current?.setText(keyword)
     headerBarRef.current?.blur()
     if (keyword) void addHistoryWord(keyword)

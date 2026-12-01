@@ -5,9 +5,13 @@ import { updateSetting } from './common'
 import settingState from '@/store/setting/state'
 import { destroyUserApi, setUserApi } from './userApi'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
+import { resetMusicPreloadCache } from './musicPreload'
+import { sortIdsByHealth } from './sourceHealth'
 
 
 export const setApiSource = (apiId: string) => {
+  // 换了音源，之前预热过的播放地址可能已失效，清掉标记让它们重新解析
+  resetMusicPreloadCache()
   if (global.lx.apiInitPromise[1]) {
     global.lx.apiInitPromise[0] = new Promise(resolve => {
       global.lx.apiInitPromise[1] = false
@@ -75,6 +79,7 @@ export const switchApiSource = async(apiId: string): Promise<boolean> => {
 /** 取启用列表中的下一个音源（tried 为已尝试过的源） */
 export const getNextApiSource = (tried: string[]): string => {
   const list = settingState.setting['common.apiSourceList'] ?? []
-  return list.find(id => !tried.includes(id)) ?? ''
+  // 按历史成功率排序：先把健康的源试一遍，连续失败的排到最后
+  return sortIdsByHealth(list).find(id => !tried.includes(id)) ?? ''
 }
 

@@ -4,6 +4,7 @@ import { StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle } fr
 import Text from './Text'
 import { Icon } from './Icon'
 import { useParallaxColors } from '@/theme/parallaxColors'
+import { GlassFrost } from '@/components/common/GlassBlur'
 import { createStyle } from '@/utils/tools'
 
 /**
@@ -27,15 +28,15 @@ export const GlassCard = memo(({ children, style, padded }: {
         borderColor: c.glassBorder,
         shadowColor: c.glassShadow,
         shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.26,
+        shadowOpacity: 0.20,
         shadowRadius: 22,
-        elevation: 7,
       },
       style,
     ]}>
       {/* 顶部高光 + 顶部泛光：磨砂玻璃的两层反光 */}
-      <View style={[styles.cardSheen, { backgroundColor: c.glassStrong }]} pointerEvents="none" />
+      <View style={[styles.cardSheen, { backgroundColor: c.glassHighlight }]} pointerEvents="none" />
       <View style={[styles.cardGlow, { backgroundColor: c.glassStrong }]} pointerEvents="none" />
+      <GlassFrost />
       {children}
     </View>
   )
@@ -62,7 +63,7 @@ export const PageHeader = memo(({ title, subtitle, icon, color, right, style }: 
             <View style={[styles.headerTile, { backgroundColor: color ?? c.accent }]}>
               <Icon name={icon} size={19} color="#fff" />
             </View>
-          )
+            )
           : null)
       }
     </View>
@@ -84,7 +85,7 @@ export const SectionTitle = memo(({ title, action, onAction }: {
             <Text size={12.5} color={c.accentText} style={styles.sectionActionText}>{action}</Text>
             <Icon name="chevron-right" size={11} color={c.accentText} />
           </TouchableOpacity>
-        )
+          )
         : null}
     </View>
   )
@@ -244,14 +245,17 @@ const styles = createStyle({
   },
   card: {
     borderRadius: 22,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    // 关键：磨砂雾层（GlassFrost）和高光层都是绝对定位铺满整卡，
+    // 没有 overflow:hidden 时它们会画出直角、盖在圆角卡片四角上，导致「四角不圆润有角」。
+    overflow: 'hidden',
   },
   cardSheen: {
     position: 'absolute',
     left: 14,
     right: 14,
     top: 0,
-    height: 2,
+    height: 1.6,
     opacity: 1,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
@@ -262,7 +266,8 @@ const styles = createStyle({
     right: 0,
     top: 0,
     height: 34,
-    opacity: 0.16,
+    // 这层是纯白泛光，太厚会把卡片染回白板，压到很淡只留反光
+    opacity: 0.10,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
   },

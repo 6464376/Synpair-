@@ -155,7 +155,6 @@ const styles = createStyle({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 1,
     shadowRadius: 12,
-    elevation: 2,
   },
   boardIcon: {
     alignItems: 'center',

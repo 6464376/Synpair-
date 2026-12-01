@@ -61,6 +61,8 @@ const PreassBar = memo(({ onDragState, setDragProgress, onSetProgress }: {
   return <View onLayout={onLayout} style={styles.pressBar} {...panResponder.panHandlers} />
 })
 
+export { PreassBar }
+
 
 const Progress = ({ progress, duration, buffered }: {
   progress: number

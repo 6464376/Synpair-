@@ -40,6 +40,7 @@ export enum NAV_SHEAR_NATIVE_IDS {
 
 export const storageDataPrefix = {
   setting: '@setting_v1',
+  syncAccount: '@sync_account',
   userList: '@user_list',
   viewPrevState: '@view_prev_state',
 

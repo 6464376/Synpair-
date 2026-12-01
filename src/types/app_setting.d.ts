@@ -33,6 +33,11 @@ declare global {
       'common.sourceNameType': 'alias' | 'real'
 
       /**
+       * 汽水音乐登录 Cookie（搜索必需，未填写时只能按已有 ID 取流）
+       */
+      'common.qsCookie': string
+
+      /**
        * 歌曲分享方式
        */
       'common.shareType': 'system' | 'clipboard'
@@ -46,6 +51,30 @@ declare global {
        * 是否在键盘弹出时隐藏播放栏
        */
       'common.autoHidePlayBar': boolean
+
+      /**
+       * 迷你播放器样式：capsule(悬浮胶囊) | progress(进度条内嵌) | card(大卡片) | minimal(极简) | wave(波形) | lyric(歌词) | compact(紧凑歌词) | pill(居中长条歌词)
+       */
+      'common.playBarStyle': 'capsule' | 'progress' | 'card' | 'minimal' | 'wave' | 'lyric' | 'compact' | 'pill'
+
+      /**
+       * 播放条与底部 Dock 之间的间距（px），0~60
+       */
+      'common.playBarBottomGap': number
+
+      /**
+       * 播放条与 Dock 玻璃模糊效果：none(纯透明) | blur(真毛玻璃) | frosted(模拟磨砂)
+       */
+      'common.glassBlur': 'none' | 'blur' | 'frosted'
+
+      /**
+       * 玻璃模糊强度，0~100
+       *
+       * 真毛玻璃（blur）：换算成原生模糊半径（0~25，库上限）；
+       * 模拟磨砂（frosted）：换算成雾层浓度。
+       * 两种模式都受它控制，不再出现「拖了没反应」。
+       */
+      'common.glassBlurStrength': number
 
       /**
        * 抽屉组件弹出方向
@@ -100,6 +129,27 @@ declare global {
       'common.notificationButtons': string[]
 
       /**
+       * 桌面小组件左按钮功能
+       * prev 上一首 · next 下一首 · rewind 快退 · forward 快进 · stop 停止 · love 收藏
+       */
+      'common.widgetLeftAction': string
+
+      /**
+       * 桌面小组件右按钮功能（同 widgetLeftAction）
+       */
+      'common.widgetRightAction': string
+
+      /**
+       * 桌面小组件是否显示专辑封面
+       */
+      'common.widgetShowCover': boolean
+
+      /**
+       * 桌面小组件背景样式：auto(跟随封面取色) | dark(深色) | light(浅色)
+       */
+      'common.widgetTheme': 'auto' | 'dark' | 'light'
+
+      /**
        * 主题id
        */
       'theme.id': string
@@ -127,6 +177,18 @@ declare global {
       'theme.customAccent': string
       'theme.customAccentAlpha': number
       'theme.glassIntensity': number
+      /**
+       * 玻璃不透明度 0~100（50 = 默认，越大越不透）
+       */
+      'theme.glassOpacity': number
+      /**
+       * 玻璃边框亮度 0~100（50 = 默认）
+       */
+      'theme.glassBorder': number
+      /**
+       * 玻璃底色，空字符串表示跟随明暗主题
+       */
+      'theme.glassTint': string
       'theme.customBgImage': string
       'theme.customBgOpacity': number
 
@@ -154,6 +216,7 @@ declare global {
        * 优先播放的音质
        */
       'player.playQuality': LX.Quality
+      'player.autoQualityByDevice': boolean
 
       /**
        * 播放器封面展示样式：vinyl(唱片机) | cover(大封面) | dual(沉浸) | circle(圆盘头像) | glass(毛玻璃卡片)
@@ -169,6 +232,31 @@ declare global {
        * 歌词预加载的歌曲数量（1 ~ 10）
        */
       'player.lyricPreloadCount': number
+
+      /**
+       * 是否提前解析后续歌曲的播放地址（音频预加载，不只是歌词）
+       */
+      'player.musicPreloadEnable': boolean
+
+      /**
+       * 音频预加载的歌曲数量（1 ~ 6）
+       */
+      'player.musicPreloadCount': number
+
+      /**
+       * 各音源歌词获取失败时是否从 LRCLIB 免费歌词库兜底
+       */
+      'player.lrclibEnable': boolean
+
+      /**
+       * 是否启用卡拉OK逐字歌词染色（有逐字数据时生效）
+       */
+      'player.isLyricWordByWord': boolean
+
+      /**
+       * GitHub 移植：使用平滑逐字歌词渲染（可关闭回退到旧的 100ms 轮询）
+       */
+      'player.isSmoothWordLyric': boolean
 
       /**
        * 启动软件时是否恢复上次播放进度
@@ -248,7 +336,7 @@ declare global {
       /**
        * 播放详情页-是否缩放当前播放的歌词行
        */
-      // 'playDetail.isZoomActiveLrc': boolean
+      'player.isZoomActiveLrc': boolean
 
       /**
        * 播放详情页-是否允许通过歌词调整播放进度
@@ -281,6 +369,11 @@ declare global {
       'playDetail.vertical.style.lyricPreviewPosition': 'top' | 'center' | 'bottom'
 
       /**
+       * 播放页封面下方的歌词预览：垂直偏移量（-60 ~ 60，正数下移、负数上移）
+       */
+      'playDetail.vertical.style.lyricPreviewOffset': number
+
+      /**
        * 横屏歌词字体大小
        */
       'playDetail.horizontal.style.lrcFontSize': number
@@ -289,6 +382,29 @@ declare global {
        * 播放详情页-是否允许通过歌词调整播放进度
        */
       'playDetail.isShowLyricProgressSetting': boolean
+
+      /**
+       * 播放详情页-是否显示频谱动画
+       */
+      'playDetail.isShowSpectrum': boolean
+
+      /**
+       * GitHub 移植：听歌统计页显示增强报告入口
+       */
+      'playStat.enhancedReport': boolean
+
+      /** GitHub 移植功能开关（默认关闭） */
+      'ui.metroTilePress': boolean
+
+      /**
+       * 播放详情页-是否显示封面氛围光
+       */
+      'playDetail.isShowAmbientGlow': boolean
+
+      /**
+       * 播放详情页-是否使用波形进度条
+       */
+      'playDetail.isWaveProgressBar': boolean
 
       /**
        * 是否启用桌面歌词
@@ -414,6 +530,20 @@ declare global {
        * 是否启用同步
        */
       'sync.enable': boolean
+
+      /**
+       * GitHub 歌单同步：每天自动检查一次
+       */
+      'sync.githubAutoCheck': boolean
+
+      /**
+       * GitHub 歌单同步范围（用户歌单 ID；空数组 = 全部用户歌单）
+       */
+      'sync.githubPlaylistIds': string[]
+      /**
+       * 除歌单外，同时同步收藏 / 不喜欢 / 播放历史 / 听歌统计 / 设置
+       */
+      'sync.githubIncludeData': boolean
     }
   }
 }

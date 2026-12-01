@@ -1,13 +1,18 @@
 const defaultSetting: LX.AppSetting = {
-  version: '2.3',
+  version: '2.4',
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
   'common.apiSourceList': [],
-  'common.sourceNameType': 'alias',
+  'common.sourceNameType': 'real',
+  'common.qsCookie': '',
   'common.shareType': 'system',
   'common.isAgreePact': false,
   'common.autoHidePlayBar': true,
+  'common.playBarStyle': 'capsule',
+  'common.playBarBottomGap': 6,
+  'common.glassBlur': 'frosted',
+  'common.glassBlurStrength': 65,
   'common.drawerLayoutPosition': 'left',
   'common.homePageScroll': true,
   'common.allowProgressBarSeek': true,
@@ -19,11 +24,19 @@ const defaultSetting: LX.AppSetting = {
   'common.showSplashSlogan': true,
   // 通知栏媒体卡的按钮（顺序即显示顺序）
   'common.notificationButtons': ['prev', 'play', 'love', 'next'],
+  // 桌面小组件左 / 右按钮功能
+  'common.widgetLeftAction': 'prev',
+  'common.widgetRightAction': 'next',
+  // 桌面小组件是否显示专辑封面
+  'common.widgetShowCover': true,
+  // 桌面小组件背景样式
+  'common.widgetTheme': 'auto',
 
   'player.startupAutoPlay': false,
   'player.startupPushPlayDetailScreen': false,
   'player.togglePlayMethod': 'listLoop',
   'player.playQuality': '128k',
+  'player.autoQualityByDevice': true,
   'player.playStyle': 'vinyl',
   'player.isSavePlayTime': false,
   'player.volume': 1,
@@ -38,22 +51,38 @@ const defaultSetting: LX.AppSetting = {
   'player.isShowLyricRoma': false,
   'player.isShowNotificationImage': true,
   'player.isS2t': false,
-  'player.isShowBluetoothLyric': false,
+  'player.isShowBluetoothLyric': true,
   'player.isShowBluetoothFullLyric': false,
   // 歌词预加载：切歌前先把后面几首的歌词拉下来存好
   'player.lyricPreloadEnable': true,
   'player.lyricPreloadCount': 3,
+  // 歌曲预加载：把后续几首的播放地址提前解析好写进缓存，切歌几乎秒开
+  'player.musicPreloadEnable': true,
+  'player.musicPreloadCount': 2,
+  // 歌词兜底源与逐字染色
+  'player.lrclibEnable': true,
+  'player.isLyricWordByWord': true,
+  // GitHub 移植：平滑逐字歌词（连续颜色插值 + 缓冲纠偏 + 60fps 限帧）
+  'player.isSmoothWordLyric': false,
 
   // 'playDetail.isZoomActiveLrc': false,
   // 'playDetail.isShowLyricProgressSetting': false,
+  'player.isZoomActiveLrc': true,
   'playDetail.style.align': 'left',
   'playDetail.vertical.style.lrcFontSize': 210,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': false,
+  // 播放页频谱动画
+  'playDetail.isShowSpectrum': true,
+  // 播放页封面氛围光
+  'playDetail.isShowAmbientGlow': true,
+  // 播放页波形进度条
+  'playDetail.isWaveProgressBar': true,
   // 封面下方三行歌词预览的字号与位置
   'playDetail.vertical.style.lyricPreviewFontSize': 14,
   'playDetail.vertical.style.lyricPreviewAlign': 'center',
   'playDetail.vertical.style.lyricPreviewPosition': 'center',
+  'playDetail.vertical.style.lyricPreviewOffset': 0,
 
   'desktopLyric.enable': false,
   'desktopLyric.isLock': false,
@@ -84,6 +113,15 @@ const defaultSetting: LX.AppSetting = {
   'download.fileName': '歌名 - 歌手',
 
   'sync.enable': false,
+  // GitHub 歌单同步：绑定仓库后每天自动检查一次；空数组表示同步全部用户歌单
+  'sync.githubAutoCheck': true,
+  'sync.githubPlaylistIds': [],
+  'sync.githubIncludeData': true,
+
+  // GitHub 移植：听歌统计页的增强报告（连续天数 / 日趋势 / 音源分布）
+  'playStat.enhancedReport': false,
+  // GitHub 移植功能开关（全部默认关闭，按需开启）
+  'ui.metroTilePress': false, // Metro 磁贴按压反馈（替代 activeOpacity 的缩放动画）
 
   // 'theme.id': 'blue_plus',
   'theme.id': 'green',
@@ -97,6 +135,10 @@ const defaultSetting: LX.AppSetting = {
   'theme.customAccent': '#5A84E7',
   'theme.customAccentAlpha': 100,
   'theme.glassIntensity': 60,
+  /** 玻璃外观：不透明度 / 边框亮度（50 为默认）/ 底色（空 = 跟随明暗） */
+  'theme.glassOpacity': 50,
+  'theme.glassBorder': 50,
+  'theme.glassTint': '',
   'theme.customBgImage': '',
   'theme.customBgOpacity': 30,
   'theme.fontShadow': false,

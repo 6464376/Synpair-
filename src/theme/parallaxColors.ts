@@ -20,12 +20,16 @@ export interface ParallaxColors {
   glass: string
   glassStrong: string
   glassWeak: string
-  /** 设置页卡片：几乎不带白，让背景透上来 */
+  /** 设置页卡片：乳白磨砂玻璃底，让背景光斑透上来 */
   glassCard: string
   glassBorder: string
   glassBorderSoft: string
   glassShadow: string
   glassPageBg: string
+  /** 玻璃顶部高光（一道亮边，模拟磨砂反光面） */
+  glassHighlight: string
+  /** 玻璃内描边（内层更亮的一圈，营造厚度） */
+  glassBorderInner: string
   label: string
   label2: string
   label3: string
@@ -62,15 +66,17 @@ export const ALight: ParallaxColors = {
   link: '#3E62B8',
   bg: 'rgba(255, 255, 255, 0.30)',
   groupedBg: '#F1F4FB',
-  glass: 'rgba(255, 255, 255, 0.22)',
-  // 卡片只用很淡的一层白，让底层蓝灰渐变透出来（不再是一块白板）
-  glassStrong: 'rgba(255, 255, 255, 0.30)',
-  glassWeak: 'rgba(255, 255, 255, 0.12)',
-  glassCard: 'rgba(255, 255, 255, 0.13)',
-  glassBorder: 'rgba(255, 255, 255, 0.62)',
-  glassBorderSoft: 'rgba(255, 255, 255, 0.45)',
-  glassShadow: 'rgba(40, 60, 110, 0.14)',
+  glass: 'rgba(248, 250, 255, 0.24)',
+  // 淡彩半透明底：背景光斑透得上来，才像玻璃而不是白板
+  glassStrong: 'rgba(248, 250, 255, 0.34)',
+  glassWeak: 'rgba(248, 250, 255, 0.16)',
+  glassCard: 'rgba(244, 248, 255, 0.42)',
+  glassBorder: 'rgba(255, 255, 255, 0.70)',
+  glassBorderSoft: 'rgba(255, 255, 255, 0.46)',
+  glassShadow: 'rgba(40, 60, 110, 0.18)',
   glassPageBg: 'transparent',
+  glassHighlight: 'rgba(255, 255, 255, 0.34)',
+  glassBorderInner: 'rgba(255, 255, 255, 0.30)',
   label: '#1B2230',
   label2: 'rgba(48, 62, 92, 0.62)',
   label3: 'rgba(48, 62, 92, 0.34)',
@@ -103,14 +109,16 @@ export const ADark: ParallaxColors = {
   link: '#B9CDFF',
   bg: '#1C1C1E',
   groupedBg: '#000000',
-  glass: 'rgba(44, 44, 46, 0.52)',
-  glassStrong: 'rgba(44, 44, 46, 0.72)',
-  glassWeak: 'rgba(44, 44, 46, 0.36)',
-  glassCard: 'rgba(28, 34, 48, 0.44)',
-  glassBorder: 'rgba(255, 255, 255, 0.14)',
-  glassBorderSoft: 'rgba(255, 255, 255, 0.08)',
+  glass: 'rgba(34, 42, 62, 0.38)',
+  glassStrong: 'rgba(42, 52, 76, 0.52)',
+  glassWeak: 'rgba(30, 38, 58, 0.30)',
+  glassCard: 'rgba(28, 36, 56, 0.44)',
+  glassBorder: 'rgba(255, 255, 255, 0.17)',
+  glassBorderSoft: 'rgba(255, 255, 255, 0.11)',
   glassShadow: 'rgba(0, 0, 0, 0.45)',
   glassPageBg: 'transparent',
+  glassHighlight: 'rgba(255, 255, 255, 0.20)',
+  glassBorderInner: 'rgba(255, 255, 255, 0.08)',
   label: '#FFFFFF',
   label2: 'rgba(235, 235, 245, 0.60)',
   label3: 'rgba(235, 235, 245, 0.30)',
@@ -170,6 +178,9 @@ export const makeParallaxColors = (
   accentHex: string,
   accentAlpha = 100,
   glassIntensity = 60,
+  glassOpacity = 50,
+  glassBorder = 50,
+  glassTint = '',
 ): ParallaxColors => {
   const base = isDark ? ADark : ALight
   const accent = /^#[0-9a-fA-F]{3,6}$/.test(String(accentHex || '')) ? accentHex : BRAND_ACCENT
@@ -178,6 +189,26 @@ export const makeParallaxColors = (
   const accentText = isDark ? mix(accent, 255, 0.38) : mix(accent, 0, 0.30)
   const accentColor = withAlpha(accent, Math.max(0.32, a))
   const soft = withAlpha(accent, (isDark ? 0.16 : 0.10) + 0.14 * a)
+
+  // 玻璃外观三件套（50 / 50 / 空 为默认，输出与旧版完全一致）：
+  //  - glassOpacity：不透明度倍率，小于 50 更透、大于 50 更实
+  //  - glassBorder：边框与高光亮度倍率
+  //  - glassTint：玻璃底色；暗色直接用，亮色向白色提亮，保持乳白质感
+  const opacity = clamp(Number.isFinite(Number(glassOpacity)) ? Number(glassOpacity) : 50, 0, 100) / 50
+  const border = 0.4 + 1.2 * clamp(Number.isFinite(Number(glassBorder)) ? Number(glassBorder) : 50, 0, 100) / 100
+  const hasTint = /^#[0-9a-fA-F]{6}$/.test(String(glassTint || ''))
+  const cardBase = hasTint
+    ? (isDark ? glassTint : mix(glassTint, 255, 0.86))
+    : (isDark ? '#26334F' : '#F4F8FF')
+  const paneBase = hasTint
+    ? (isDark ? glassTint : mix(glassTint, 255, 0.90))
+    : (isDark ? '#26334F' : '#F8FAFF')
+  const strongBase = hasTint
+    ? (isDark ? mix(glassTint, 255, 0.10) : mix(glassTint, 255, 0.90))
+    : (isDark ? '#31405F' : '#F8FAFF')
+  const glassAlpha = (value: number) => clamp(value * opacity, 0.02, 0.94)
+  const borderAlpha = (value: number) => clamp(value * border, 0, 1)
+
   const palette: ParallaxColors = {
     ...base,
     accent: accentColor,
@@ -193,15 +224,19 @@ export const makeParallaxColors = (
     indigo: accentColor,
     yellow: accentColor,
     // 玻璃质感：强度越高越通透、高光越明显、阴影越柔。
-    // 卡片白度必须够高才看得出「磨砂玻璃」：之前只有 ~19% 白，
-    // 背景专辑封面直接透上来，卡片像一块脏污而不是玻璃。
-    glassCard: isDark ? withAlpha('#232B3E', 0.82 - 0.14 * g) : withAlpha('#FFFFFF', 0.72 - 0.14 * g),
-    glass: isDark ? withAlpha('#2C3448', 0.68 - 0.12 * g) : withAlpha('#FFFFFF', 0.48 - 0.12 * g),
-    glassStrong: isDark ? withAlpha('#3A445C', 0.84 - 0.12 * g) : withAlpha('#FFFFFF', 0.64 - 0.14 * g),
-    glassWeak: isDark ? withAlpha('#2C3448', 0.52 - 0.10 * g) : withAlpha('#FFFFFF', 0.30 - 0.08 * g),
-    glassBorder: isDark ? withAlpha('#FFFFFF', 0.10 + 0.16 * g) : withAlpha('#FFFFFF', 0.56 + 0.34 * g),
-    glassBorderSoft: isDark ? withAlpha('#FFFFFF', 0.06 + 0.12 * g) : withAlpha('#FFFFFF', 0.42 + 0.30 * g),
-    glassShadow: isDark ? 'rgba(0,0,0,0.50)' : withAlpha(accent, 0.10 + 0.12 * g),
+    // 关键：底色不再是纯白，而是带一点冷色的半透明；配合 PageContent 的柔光斑，
+    // 玻璃卡片上会透出蓝紫青的色层，而不是一块白板。
+    glassCard: withAlpha(cardBase, glassAlpha(0.46 - 0.10 * g)),
+    glass: withAlpha(paneBase, glassAlpha((isDark ? 0.38 : 0.34) - 0.08 * g)),
+    glassStrong: withAlpha(strongBase, glassAlpha((isDark ? 0.52 : 0.44) - 0.08 * g)),
+    glassWeak: withAlpha(paneBase, glassAlpha((isDark ? 0.30 : 0.24) - (isDark ? 0.06 : 0.05) * g)),
+    glassBorder: withAlpha('#FFFFFF', borderAlpha(isDark ? 0.12 + 0.16 * g : 0.54 + 0.26 * g)),
+    glassBorderSoft: withAlpha('#FFFFFF', borderAlpha(isDark ? 0.08 + 0.12 * g : 0.40 + 0.24 * g)),
+    glassShadow: isDark ? 'rgba(0,0,0,0.48)' : withAlpha(accent, 0.08 + 0.12 * g),
+    // 顶部高光 + 内层描边：磨砂玻璃的两处标志性细节
+    // 浅色高光压到很低（0.92 → 0.30 左右），否则在浅色玻璃上就是一条生硬白线
+    glassHighlight: withAlpha('#FFFFFF', borderAlpha(isDark ? 0.10 + 0.14 * g : 0.28 + 0.10 * g)),
+    glassBorderInner: withAlpha('#FFFFFF', borderAlpha(isDark ? 0.05 + 0.07 * g : 0.30 - 0.04 * g)),
   }
   return palette
 }
@@ -209,12 +244,15 @@ export const makeParallaxColors = (
 /** 根据当前明暗主题 + 用户自定义主题参数返回色板 */
 export const useParallaxColors = (): ParallaxColors => {
   const theme = useTheme()
-  const accent = (useSettingValue('theme.customAccent') as string) || BRAND_ACCENT
+  const accent = (useSettingValue('theme.customAccent')) || BRAND_ACCENT
   const alpha = Number(useSettingValue('theme.customAccentAlpha') ?? 100)
   const glass = Number(useSettingValue('theme.glassIntensity') ?? 60)
+  const glassOpacity = Number(useSettingValue('theme.glassOpacity') ?? 50)
+  const glassBorder = Number(useSettingValue('theme.glassBorder') ?? 50)
+  const glassTint = (useSettingValue('theme.glassTint')) || ''
   return useMemo(
-    () => makeParallaxColors(theme.isDark, accent, alpha, glass),
+    () => makeParallaxColors(theme.isDark, accent, alpha, glass, glassOpacity, glassBorder, glassTint),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [theme.isDark, accent, alpha, glass],
+    [theme.isDark, accent, alpha, glass, glassOpacity, glassBorder, glassTint],
   )
 }

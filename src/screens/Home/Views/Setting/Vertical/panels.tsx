@@ -10,10 +10,16 @@ import IsEnableAudioOffload from '../settings/Player/IsEnableAudioOffload'
 import IsAutoCleanPlayedList from '../settings/Player/IsAutoCleanPlayedList'
 import SourceManagePanel from '../settings/Basic/SourceManagePanel'
 import NotificationButtons from '../settings/Player/NotificationButtons'
-import LyricPreload from '../settings/Player/LyricPreload'
+import WidgetPanel from '../settings/Player/WidgetPanel'
+import Preload from '../settings/Player/Preload'
+import IsLyricWordByWord from '../settings/Player/IsLyricWordByWord'
+import IsSmoothWordLyric from '../settings/Player/IsSmoothWordLyric'
+import LrclibEnable from '../settings/Player/LrclibEnable'
+import IsShowSpectrum, { IsShowAmbientGlow, IsWaveProgressBar, IsZoomActiveLrc } from '../settings/Player/IsShowSpectrum'
 // 播放界面与歌词
 import IsAutoHidePlayBar from '../settings/Basic/IsAutoHidePlayBar'
 import IsAllowProgressBarSeek from '../settings/Basic/IsAllowProgressBarSeek'
+import PlayBarStyle from '../settings/Basic/PlayBarStyle'
 import IsShowBluetoothLyric from '../settings/Player/IsShowBluetoothLyric'
 import IsShowBluetoothFullLyric from '../settings/Player/IsShowBluetoothFullLyric'
 import IsShowNotificationImage from '../settings/Player/IsShowNotificationImage'
@@ -22,11 +28,20 @@ import IsShowLyricRoma from '../settings/Player/IsShowLyricRoma'
 import IsS2T from '../settings/Player/IsS2T'
 // 外观
 import AppearancePanel from '../settings/Theme/AppearancePanel'
+import GlassAppearancePanel from '../settings/Theme/GlassAppearancePanel'
 import IsHomePageScroll from '../settings/Basic/IsHomePageScroll'
 import IsUseSystemFileSelector from '../settings/Basic/IsUseSystemFileSelector'
 import IsAlwaysKeepStatusbarHeight from '../settings/Basic/IsAlwaysKeepStatusbarHeight'
 import SplashSlogan from '../settings/Basic/SplashSlogan'
 import SloganEditorPage from '../settings/Basic/SloganEditorPage'
+// 散项（抽屉方向 / 分享方式 / 播放条间距 / 返回·退出按钮 / 玻璃模糊模式）
+import {
+  DrawerLayoutPosition,
+  ShareType,
+  PlayBarBottomGap,
+  NavButtons,
+  GlassBlurMode,
+} from '../settings/Basic/MiscOptions'
 // 桌面歌词
 import DesktopLyricPanel from '../settings/LyricDesktop/Panel'
 // 内容
@@ -34,8 +49,9 @@ import ListPanel from '../settings/List/Panel'
 import IsShowHotSearch from '../settings/Search/IsShowHotSearch'
 import IsShowHistorySearch from '../settings/Search/IsShowHistorySearch'
 // 数据
-import SyncPanel from '../settings/Sync/Panel'
+import GitHubPanel from '../settings/Sync/GitHubPanel'
 import StoragePanel from '../settings/Storage/Panel'
+import VersionPanel from '../settings/Version'
 // 其他
 import OtherPanel from '../settings/Other/Panel'
 import About from '../settings/About'
@@ -44,12 +60,13 @@ export type PanelId =
   | 'player_behavior'
   | 'ui_lyric'
   | 'source_manage'
+  | 'widget'
   | 'appearance'
+  | 'glass'
   | 'layout'
   | 'desktop_lyric'
   | 'splash'
-  | 'list'
-  | 'search'
+  | 'list_search'
   | 'sync'
   | 'storage'
   | 'other'
@@ -59,6 +76,8 @@ export interface PanelMeta {
   id: PanelId
   title: string
   desc: string
+  /** 标题右侧「介绍」按钮里的说明文字 */
+  intro: string
   /** 图标名（与 badge 二选一） */
   icon?: string
   /** 图标位上显示的字母（如 LRC / Aa），优先于 icon */
@@ -72,6 +91,16 @@ export interface PanelGroup {
   items: PanelMeta[]
 }
 
+/**
+ * 设置目录
+ *
+ * 相比旧版做了明显收敛：
+ *  - 「列表显示」与「搜索」合成一张卡；
+ *  - 「音源与音质」合成一张卡，来源名称显示不再单列（固定用原名）；
+ *  - 「备份与恢复」整块去掉（资料库已有）；
+ *  - 「软件更新」并入「关于与更新」；
+ *  - 「内容偏好」「GitHub 移植」不再单独列。
+ */
 export const PANEL_GROUPS: PanelGroup[] = [
   {
     title: '播放',
@@ -79,23 +108,34 @@ export const PANEL_GROUPS: PanelGroup[] = [
       {
         id: 'player_behavior',
         title: '播放行为',
-        desc: '启动播放 · 音频焦点 · 自动清理',
+        desc: '启动 · 音频焦点 · 后台',
+        intro: '控制「点开之后怎么放」：是否自动开始、启动时是否直接进播放页、是否记住上次进度，以及和别的应用抢不抢声音。',
         icon: 'play',
         color: '#6E9BE0',
       },
       {
         id: 'ui_lyric',
         title: '播放界面与歌词',
-        desc: '播放条 · 通知栏 · 预加载 · 歌词显示',
+        desc: '播放条 · 通知栏 · 歌词',
+        intro: '播放页、迷你播放条、通知栏媒体卡和歌词显示的统一样式入口。',
         badge: 'LRC',
         color: '#9181DB',
       },
       {
         id: 'source_manage',
         title: '音源与音质',
-        desc: '音源脚本 · 音质档位 · 设备与平台',
+        desc: '音源脚本 · 音质档位',
+        intro: '管理内置与自定义音源脚本，并选择在线播放的音质。设备支持的最高音质会自动顶上，不需要手动切换。',
         icon: 'add-music',
         color: '#45B8A6',
+      },
+      {
+        id: 'widget',
+        title: '桌面组件',
+        desc: '迷你卡通样式 · 按钮',
+        intro: '桌面上的小卡片：显示封面与歌名，左右两颗按钮可以换成上一首 / 下一首 / 快进等，长按组件可拉伸大小。',
+        icon: 'play-outline',
+        color: '#5E9CD4',
       },
     ],
   },
@@ -105,14 +145,24 @@ export const PANEL_GROUPS: PanelGroup[] = [
       {
         id: 'appearance',
         title: '主题与字体',
-        desc: '配色 · 字号 · 语言',
+        desc: '配色 · 字号',
+        intro: '换主题、调字号。主题点一下色卡就生效，想微调颜色再展开自定义。',
         badge: 'Aa',
         color: '#E0904F',
       },
       {
+        id: 'glass',
+        title: '玻璃外观',
+        desc: '模糊强度 · 不透明度',
+        intro: '全应用玻璃材质的统一参数：模糊强度、透明度和玻璃颜色，改一次所有卡片、播放条、Dock 一起变。',
+        icon: 'eraser',
+        color: '#6F87D9',
+      },
+      {
         id: 'layout',
         title: '界面布局',
-        desc: '首页滑动 · 状态栏 · 文件选择器',
+        desc: '首页滑动 · 状态栏 · 按钮',
+        intro: '横向布局、状态栏留白、返回与退出按钮这些「外壳」层面的开关。',
         icon: 'menu',
         color: '#6DBE8C',
       },
@@ -120,13 +170,15 @@ export const PANEL_GROUPS: PanelGroup[] = [
         id: 'desktop_lyric',
         title: '桌面歌词',
         desc: '悬浮歌词 · 字体 · 位置',
+        intro: '悬浮在其他应用上面的歌词条。这里的模糊与透明度跟迷你控制栏、Dock 共用同一套玻璃参数。',
         icon: 'lyric-on',
         color: '#DE7FA5',
       },
       {
         id: 'splash',
         title: '开屏 Slogan',
-        desc: '开屏那句 · 自定义 · 显示开关',
+        desc: '开屏那句 · 自定义',
+        intro: '启动时那一行字。可以关掉，也可以自己写几句，每次随机挑一句。',
         badge: 'T',
         color: '#D4AF4A',
       },
@@ -136,18 +188,20 @@ export const PANEL_GROUPS: PanelGroup[] = [
     title: '内容',
     items: [
       {
-        id: 'list',
-        title: '列表显示',
-        desc: '专辑名 · 间隔 · 添加位置',
+        id: 'list_search',
+        title: '列表显示与搜索',
+        desc: '专辑名 · 分隔 · 热门与历史',
+        intro: '列表里显示哪些信息、点击行为，以及搜索页是否显示热门搜索和搜索历史。',
         icon: 'list-order',
         color: '#5E9CD4',
       },
       {
-        id: 'search',
-        title: '搜索',
-        desc: '热门搜索 · 搜索历史',
-        icon: 'search-2',
-        color: '#4CB2BC',
+        id: 'sync',
+        title: '歌单同步',
+        desc: 'GitHub 仓库 · 选择同步内容',
+        intro: '把歌单同步到自己的 GitHub 仓库。点「立即同步」会先让你勾选要同步的内容，确认后才开始。',
+        icon: 'available_updates',
+        color: '#9878D6',
       },
     ],
   },
@@ -155,55 +209,53 @@ export const PANEL_GROUPS: PanelGroup[] = [
     title: '数据',
     items: [
       {
-        id: 'sync',
-        title: '数据同步',
-        desc: '多设备同步 · 服务地址',
-        icon: 'available_updates',
-        color: '#9878D6',
-      },
-      {
         id: 'storage',
         title: '存储与清理',
-        desc: '缓存占用 · 资源缓存',
+        desc: '缓存占用 · 上限 · 清理',
+        intro: '查看歌曲缓存、封面和元数据占用的空间，按需清理或调整上限。',
         icon: 'eraser',
         color: '#63B886',
+      },
+      {
+        id: 'other',
+        title: '日志与自检',
+        desc: '整体自检 · 运行日志',
+        intro: '遇到「点了没反应」时先来这里：跑一次整体自检，结论会直接写进运行日志，可以一键复制或导出。',
+        icon: 'dots-vertical',
+        color: '#98A2B4',
       },
     ],
   },
   {
-    title: '其他',
+    title: '关于',
     items: [
       {
-        id: 'other',
-        title: '其他',
-        desc: '不喜欢列表 · 运行日志',
-        icon: 'dots-vertical',
-        color: '#98A2B4',
-      },
-      {
         id: 'about',
-        title: '关于 Synpair',
-        desc: '版本 · 开源声明 · 用户协议',
+        title: '关于与更新',
+        desc: '版本 · 检查更新 · 开源声明',
+        intro: '当前版本、检查更新、用户协议与联系方式都在这里。',
         badge: 'S',
-        color: '#6E9BE0',
+        color: '#E07A5A',
       },
     ],
   },
 ]
 
-export const PANEL_MAP: Record<PanelId, PanelMeta> = (() => {
-  const map = {} as Record<PanelId, PanelMeta>
-  PANEL_GROUPS.forEach(group => group.items.forEach(item => { map[item.id] = item }))
-  return map
-})()
+export const PANEL_MAP = Object.fromEntries(
+  PANEL_GROUPS.flatMap(group => group.items.map(item => [item.id, item])),
+) as Record<PanelId, PanelMeta>
 
 /** 分类对应的详情内容 */
-export const PanelBody = ({ id, onOpenLog }: { id: PanelId, onOpenLog: () => void }) => {
+export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
+  id: PanelId
+  onOpenLog: () => void
+  onOpenSourceCheck: () => void
+}) => {
   switch (id) {
     case 'player_behavior':
       return (
         <>
-          <Section title="启动与恢复">
+          <Section title="启动">
             <IsStartupAutoPlay />
             <IsStartupPushPlayDetailScreen />
             <IsSavePlayTime />
@@ -220,42 +272,83 @@ export const PanelBody = ({ id, onOpenLog }: { id: PanelId, onOpenLog: () => voi
         <>
           <Section title="播放条">
             <IsAutoHidePlayBar />
+            <PlayBarStyle />
             <IsAllowProgressBarSeek />
-          </Section>
-          <Section title="通知与媒体卡">
-            <IsShowNotificationImage />
-          </Section>
-          <NotificationButtons />
-          <Section title="歌词预加载">
-            <LyricPreload />
-          </Section>
-          <Section title="蓝牙歌词">
-            <IsShowBluetoothLyric />
-            <IsShowBluetoothFullLyric />
+            <PlayBarBottomGap />
           </Section>
           <Section title="歌词显示">
             <IsShowLyricTranslation />
             <IsShowLyricRoma />
             <IsS2T />
+            <LrclibEnable />
+            <IsLyricWordByWord />
+            <IsSmoothWordLyric />
+          </Section>
+          <Section title="播放页动效">
+            <IsShowSpectrum />
+            <IsShowAmbientGlow />
+            <IsWaveProgressBar />
+            <IsZoomActiveLrc />
+          </Section>
+          <Section title="通知与媒体卡">
+            <IsShowNotificationImage />
+            <NotificationButtons />
+          </Section>
+          <Section title="蓝牙歌词">
+            <IsShowBluetoothLyric />
+            <IsShowBluetoothFullLyric />
+          </Section>
+          <Section title="预加载">
+            <Preload />
           </Section>
         </>
       )
     case 'source_manage':
-      return <SourceManagePanel />
+      return (
+        <>
+          <SourceManagePanel onOpenSourceCheck={onOpenSourceCheck} />
+          <Block>
+            <Note>音源名称固定显示脚本自带的名字，不再做「别名 / 原名」切换，避免两个音源看起来像同一个。</Note>
+          </Block>
+        </>
+      )
+    case 'widget':
+      return <WidgetPanel />
     case 'appearance':
       return <AppearancePanel />
+    case 'glass':
+      return (
+        <>
+          <GlassAppearancePanel />
+          <Section title="模糊模式">
+            <Block>
+              <GlassBlurMode />
+              <Note>选择卡片背景的模糊实现：纯透明无效果，真毛玻璃为系统级背景虚化，模拟磨砂为轻量雾层（省电）。</Note>
+            </Block>
+          </Section>
+        </>
+      )
     case 'layout':
       return (
-        <Section title="界面">
-          <IsHomePageScroll />
-          <IsAlwaysKeepStatusbarHeight />
-          <IsUseSystemFileSelector />
-          <Block>
-            <Note>
-              左右滑动只在「现在就听 / 排行榜 / 资料库 / 搜索」之间生效；设置页（含二级页、日志页）始终不会因为滑动被切走。
-            </Note>
-          </Block>
-        </Section>
+        <>
+          <Section title="界面">
+            <IsHomePageScroll />
+            <IsAlwaysKeepStatusbarHeight />
+            <IsUseSystemFileSelector />
+            <Block>
+              <Note>
+                左右滑动在「现在就听 / 排行榜 / 资料库 / 搜索」之间生效；设置页（含二级页、日志页）始终不会因为滑动被切走。
+              </Note>
+            </Block>
+            <NavButtons />
+          </Section>
+          <Section title="抽屉弹出方向">
+            <DrawerLayoutPosition />
+          </Section>
+          <Section title="分享方式">
+            <ShareType />
+          </Section>
+        </>
       )
     case 'desktop_lyric':
       return <DesktopLyricPanel />
@@ -265,25 +358,33 @@ export const PanelBody = ({ id, onOpenLog }: { id: PanelId, onOpenLog: () => voi
           <Section title="开屏页">
             <SplashSlogan />
           </Section>
-          <SloganEditorPage />
+          <Section title="文案编辑">
+            <SloganEditorPage />
+          </Section>
         </>
       )
-    case 'list':
-      return <ListPanel />
-    case 'search':
+    case 'list_search':
       return (
-        <Section title="搜索">
-          <IsShowHotSearch />
-          <IsShowHistorySearch />
-        </Section>
+        <>
+          <ListPanel />
+          <Section title="搜索">
+            <IsShowHotSearch />
+            <IsShowHistorySearch />
+          </Section>
+        </>
       )
     case 'sync':
-      return <SyncPanel />
+      return <GitHubPanel />
     case 'storage':
       return <StoragePanel />
     case 'other':
       return <OtherPanel onOpenLog={onOpenLog} />
     case 'about':
-      return <About />
+      return (
+        <>
+          <About />
+          <VersionPanel />
+        </>
+      )
   }
 }

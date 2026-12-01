@@ -3,13 +3,13 @@ import { log, isLogEnabled } from '@/utils/log'
 
 /**
  * 流畅度监控
- * - 盯 rAF 间隔，单帧超过 260ms 记一条「卡顿」
+ * - 盯 rAF 间隔，单帧超过 180ms 记一条「卡顿」（阈值放宽，更容易捕捉到掉帧）
  * - 每 30 秒结算一次平均帧率，低于 45fps 才记录（避免刷屏）
  * - 退到后台时停掉循环，不白耗电
  */
 
-const SLOW_FRAME = 260
-const SLOW_LOG_GAP = 8000
+const SLOW_FRAME = 180
+const SLOW_LOG_GAP = 4000
 const WINDOW = 30000
 const LOW_FPS = 45
 
@@ -30,7 +30,7 @@ const tick = (ts: number) => {
     frames += 1
     if (delta > SLOW_FRAME && Date.now() - lastSlowAt > SLOW_LOG_GAP) {
       lastSlowAt = Date.now()
-      log.perf(`界面卡顿 ${Math.round(delta)}ms`)
+      log.perfWarn(`界面卡顿 ${Math.round(delta)}ms`)
     }
   }
   lastTs = ts
@@ -38,7 +38,7 @@ const tick = (ts: number) => {
   const now = Date.now()
   if (now - windowStart >= WINDOW) {
     const fps = Math.round(frames / ((now - windowStart) / 1000))
-    if (frames > 20 && fps < LOW_FPS) log.perf(`近 30 秒平均帧率 ${fps}fps`)
+    if (frames > 20 && fps < LOW_FPS) log.perfWarn(`近 30 秒平均帧率只有 ${fps}fps`)
     frames = 0
     windowStart = now
   }
@@ -86,5 +86,5 @@ export const endSwitch = (name: string) => {
   switchTimer = null
   const cost = Date.now() - lastSwitchAt
   lastSwitchAt = 0
-  if (cost > 400) log.perf(`切换到「${name}」耗时 ${cost}ms`)
+  if (cost > 400) log.perfWarn(`切换到「${name}」耗时 ${cost}ms`)
 }

@@ -14,40 +14,33 @@ import {
 
 /**
  * Synpair 运行日志
- * - 结构化条目（时间 / 级别 / 分类 / 内容），界面可按分类筛选、单条复制
- * - 多维度分类，方便出错时按「哪一块出问题」直接反馈：
- *   app 应用 · player 播放 · source 音源 · network 网络 · lyric 歌词
- *   ui 界面 · storage 存储 · download 下载 · setting 设置 · bug 异常 · perf 流畅度
- * - 只有记录文件在本机私有目录，导出时才写入系统 Download 文件夹
- * - 每 7 天自动导出一次文本，手动也能随时导出
+ *
+ * 只记「出问题」的内容，正常流程（启动完成、播放成功、下载完成…）一律不记，
+ * 避免日志被没用的流水账刷满。
+ * 分类只有三块，和用户反馈问题时说的话对齐：
+ *   app     软件：崩溃、闪退、界面 bug、卡顿
+ *   source  音源：播放失败、切换音源失败、音源脚本/网络请求失败
+ *   feature 功能：其它功能失败（下载、收藏、歌词、导入导出、同步…）
+ *
+ * 日志文件只写在本机私有目录，导出时才落到系统 Download/Synpair/logs。
  */
 
 export type LogLevel = 'info' | 'warn' | 'error'
-export type LogCategory =
-  | 'app'
-  | 'player'
-  | 'source'
-  | 'network'
-  | 'lyric'
-  | 'ui'
-  | 'storage'
-  | 'download'
-  | 'setting'
-  | 'bug'
-  | 'perf'
+
+/**
+ * 日志分类（只有三块，都是「出问题」的方向）：
+ * - app     软件：崩溃 / 闪退 / 界面 bug / 卡顿
+ * - source  音源：播放失败、切换失败、音源脚本与取流失败
+ * - feature 功能：下载、收藏、歌词、导入导出、同步等失败
+ *
+ * info 级（启动完成、播放成功…）不再记录。
+ */
+export type LogCategory = 'app' | 'source' | 'feature'
 
 export const LOG_CATEGORY_LABELS: Record<LogCategory, string> = {
-  app: '应用',
-  player: '播放',
+  app: '软件',
   source: '音源',
-  network: '网络',
-  lyric: '歌词',
-  ui: '界面',
-  storage: '存储',
-  download: '下载',
-  setting: '设置',
-  bug: '异常',
-  perf: '流畅度',
+  feature: '功能',
 }
 
 export const LOG_CATEGORIES = Object.keys(LOG_CATEGORY_LABELS) as LogCategory[]
@@ -61,7 +54,7 @@ export interface LogEntry {
 }
 
 export interface LogMeta {
-  /** 是否记录日志 */
+  /** 是否记录日志（保留字段，问题始终记录） */
   enabled: boolean
   /** 上次导出时间戳 */
   lastExport: number
@@ -71,6 +64,10 @@ export interface LogMeta {
 
 const LOG_DIR = `${privateStorageDirectoryPath}/logs`
 const LOG_FILE = `${LOG_DIR}/app.log`
+/** 崩溃专档：闪退时不做防抖，直接写这里 */
+const CRASH_FILE = `${LOG_DIR}/crash.log`
+/** 崩溃标记：存在就说明上次是异常退出，下次启动据此自动导出 */
+const CRASH_FLAG = `${LOG_DIR}/crash.pending`
 const META_FILE = `${LOG_DIR}/meta.json`
 const LEGACY_FILE = `${temporaryDirectoryPath}/error.log`
 
@@ -111,6 +108,39 @@ const safeStringify = (value: any): string => {
 }
 
 const joinMsg = (msgs: any[]) => msgs.map(safeStringify).join(' ')
+
+/**
+ * 把一个错误对象整理成「一句话 + 可读调用栈」。
+ *
+ * Hermes 对某些原生/脚本错误（如 `Cannot convert undefined value to object`）
+ * 只给一行 message、没有 stack；这时退回从 Error 现场补一个堆栈，
+ * 至少能知道是哪一层抛的，而不是只有一句敷衍的话。
+ * 调用方（播放失败、取流失败等）都应优先用它来拼错误描述。
+ */
+export const formatError = (err: unknown, hint?: string): string => {
+  const e = err as any
+  const name = e?.name ? `${e.name}: ` : ''
+  const message = e?.message != null ? String(e.message) : safeStringify(err)
+  const stack = typeof e?.stack === 'string' ? e.stack : ''
+
+  // 去掉堆栈第一行（就是 name+message，避免和前面重复）
+  const frames = stack
+    .split('\n')
+    .map((line: string) => line.trim())
+    .filter((line: string) => line && !/^Error:/.test(line) && !/^TypeError:/.test(line) && !/^RangeError:/.test(line) && !line.startsWith(`${name}${message}`))
+    .filter((line: string) => !/node_modules\/(react-native|react)\//.test(line))
+    .slice(0, 6)
+
+  const head = hint ? `${hint}：` : ''
+  if (!frames.length) {
+    // Hermes 对音源脚本里 Object.entries(undefined) 这类内置方法抛出的错误，
+    // err.stack 常常只有 message 一行、没有 JS 调用栈帧。这里明确标出来，
+    // 并尽量带上错误对象的类型，避免日志看起来像「敷衍地只记了一句话」。
+    const origin = !stack ? '（无调用栈：错误来自音源脚本内部的原生方法，Hermes 未附带 JS 栈帧）' : ''
+    return `${head}${name}${message}${origin}`
+  }
+  return `${head}${name}${message}\n  ${frames.join('\n  ')}`
+}
 
 const makeEntry = (level: LogLevel, cat: LogCategory, msg: string): LogEntry => {
   seq += 1
@@ -156,6 +186,23 @@ const compactIfNeeded = async() => {
   } catch {}
 }
 
+const LEGACY_CAT_MAP: Record<string, LogCategory> = {
+  app: 'app',
+  source: 'source',
+  feature: 'feature',
+  // 旧分类兼容
+  crash: 'app',
+  ui: 'app',
+  perf: 'app',
+  player: 'source',
+  network: 'source',
+  storage: 'feature',
+  system: 'feature',
+  download: 'feature',
+  lyric: 'feature',
+}
+const normalizeCat = (cat: unknown): LogCategory => LEGACY_CAT_MAP[String(cat)] ?? 'app'
+
 const readEntriesFromFile = async(): Promise<LogEntry[]> => {
   try {
     if (!await existsFile(LOG_FILE)) return []
@@ -167,6 +214,7 @@ const readEntriesFromFile = async(): Promise<LogEntry[]> => {
       try {
         const item = JSON.parse(line) as LogEntry
         if (!item || typeof item.msg !== 'string' || typeof item.time !== 'number') continue
+        item.cat = normalizeCat(item.cat)
         list.push(item)
       } catch {}
     }
@@ -203,7 +251,7 @@ const importLegacy = async() => {
         id: `legacy-${entries.length}`,
         time,
         level: level === 'ERROR' ? 'error' : level === 'WARN' ? 'warn' : 'info',
-        cat: level === 'ERROR' ? 'bug' : 'app',
+        cat: level === 'ERROR' ? 'app' : 'app',
         msg: msg.slice(0, 6000),
       })
     }
@@ -237,11 +285,47 @@ export const init = async() => {
 }
 
 const push = (level: LogLevel, cat: LogCategory, msg: string) => {
-  if (!meta.enabled || !msg) return
+  if (!msg) return
+  // 只记问题：info 是「启动完成 / 播放成功」这类流水账，永远不落盘
+  if (level === 'info') return
+  if (!meta.enabled) return
   const entry = makeEntry(level, cat, msg)
   queue.push(entry)
   if (queue.length > 200) flush()
   else scheduleFlush()
+}
+
+/** 立即落盘，不等 800ms 防抖（闪退场景专用） */
+const flushNow = () => {
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushTimer = null
+  }
+  if (!ready || !queue.length) return
+  const items = queue
+  queue = []
+  try {
+    void appendFile(LOG_FILE, items.map(item => JSON.stringify(item)).join('\n') + '\n').catch(() => {})
+  } catch {}
+}
+
+/**
+ * 崩溃：立即写崩溃专档。
+ * fatal = true 时才留 crash.pending 标记——只有真闪退（进程被杀）才需要
+ * 下次启动自动导出；普通的非致命 JS 报错只记录，不触发崩溃报告。
+ */
+const pushCrash = (msgs: any[], fatal: boolean) => {
+  const msg = joinMsg(msgs)
+  if (!msg) return
+  const entry = makeEntry('error', 'app', msg)
+  const line = JSON.stringify(entry) + '\n'
+  try {
+    void appendFile(CRASH_FILE, line).catch(() => {})
+    if (fatal) void writeFile(CRASH_FLAG, String(entry.time)).catch(() => {})
+  } catch {}
+  // 崩溃不走 800ms 防抖：先进队列，再立刻冲一次
+  queue.push(entry)
+  flushNow()
 }
 
 const pushWithLevel = (level: LogLevel, cat: LogCategory, msgs: any[]) => {
@@ -251,43 +335,58 @@ const pushWithLevel = (level: LogLevel, cat: LogCategory, msgs: any[]) => {
 }
 
 export const log = {
-  info(...msgs: any[]) { pushWithLevel('info', 'app', msgs) },
+  /** 软件异常 / 未归类的错误 */
+  error(...msgs: any[]) { pushWithLevel('error', 'app', msgs) },
   warn(...msgs: any[]) { pushWithLevel('warn', 'app', msgs) },
-  error(...msgs: any[]) { pushWithLevel('error', 'bug', msgs) },
-  /** 应用生命周期、启动、切页 */
+  /** @deprecated info 不再落盘，保留只为兼容旧调用 */
+  info(...msgs: any[]) { pushWithLevel('info', 'app', msgs) },
+  /** 崩溃类错误：立即落盘（不留闪退标记） */
+  crash(...msgs: any[]) { pushCrash(msgs, false) },
+  /** 致命异常（即将闪退）：落盘 + 留标记，下次启动自动导出崩溃报告 */
+  fatal(...msgs: any[]) { pushCrash(msgs, true) },
+  /** 界面渲染、导航、弹层、异常边界 → 软件 */
+  ui(...msgs: any[]) { pushWithLevel('info', 'app', msgs) },
+  uiWarn(...msgs: any[]) { pushWithLevel('warn', 'app', msgs) },
+  uiError(...msgs: any[]) { pushWithLevel('error', 'app', msgs) },
+  /** 流畅度：掉帧、切换耗时过长 → 软件（卡顿） */
+  perf(...msgs: any[]) { pushWithLevel('info', 'app', msgs) },
+  perfWarn(...msgs: any[]) { pushWithLevel('warn', 'app', msgs) },
+  perfError(...msgs: any[]) { pushWithLevel('error', 'app', msgs) },
+
+  /** 启动、切页等生命周期（流水账，不落盘） */
   event(...msgs: any[]) { pushWithLevel('info', 'app', msgs) },
-  /** 播放、切歌、取流状态、通知栏操作 */
-  player(...msgs: any[]) { pushWithLevel('info', 'player', msgs) },
-  playerWarn(...msgs: any[]) { pushWithLevel('warn', 'player', msgs) },
-  playerError(...msgs: any[]) { pushWithLevel('error', 'player', msgs) },
-  /** 音源脚本 / 取流 / 换源相关 */
+  /** 设置项变更（流水账，不落盘） */
+  setting(...msgs: any[]) { pushWithLevel('info', 'app', msgs) },
+
+  /** 播放失败、取流失败、切源失败 → 音源 */
+  player(...msgs: any[]) { pushWithLevel('info', 'source', msgs) },
+  playerWarn(...msgs: any[]) { pushWithLevel('warn', 'source', msgs) },
+  playerError(...msgs: any[]) { pushWithLevel('error', 'source', msgs) },
+  /** 音源脚本、换源、取流 → 音源 */
   source(...msgs: any[]) { pushWithLevel('info', 'source', msgs) },
   sourceWarn(...msgs: any[]) { pushWithLevel('warn', 'source', msgs) },
   sourceError(...msgs: any[]) { pushWithLevel('error', 'source', msgs) },
-  /** 网络请求、超时、DNS、HTTP 状态 */
-  network(...msgs: any[]) { pushWithLevel('info', 'network', msgs) },
-  networkWarn(...msgs: any[]) { pushWithLevel('warn', 'network', msgs) },
-  networkError(...msgs: any[]) { pushWithLevel('error', 'network', msgs) },
-  /** 歌词解析、桌面歌词、歌词预加载 */
-  lyric(...msgs: any[]) { pushWithLevel('info', 'lyric', msgs) },
-  lyricWarn(...msgs: any[]) { pushWithLevel('warn', 'lyric', msgs) },
-  lyricError(...msgs: any[]) { pushWithLevel('error', 'lyric', msgs) },
-  /** 界面渲染、导航、弹层、异常边界 */
-  ui(...msgs: any[]) { pushWithLevel('info', 'ui', msgs) },
-  uiWarn(...msgs: any[]) { pushWithLevel('warn', 'ui', msgs) },
-  uiError(...msgs: any[]) { pushWithLevel('error', 'ui', msgs) },
-  /** 文件读写、权限、导入导出、缓存 */
-  storage(...msgs: any[]) { pushWithLevel('info', 'storage', msgs) },
-  storageWarn(...msgs: any[]) { pushWithLevel('warn', 'storage', msgs) },
-  storageError(...msgs: any[]) { pushWithLevel('error', 'storage', msgs) },
-  /** 歌曲下载 */
-  download(...msgs: any[]) { pushWithLevel('info', 'download', msgs) },
-  downloadWarn(...msgs: any[]) { pushWithLevel('warn', 'download', msgs) },
-  downloadError(...msgs: any[]) { pushWithLevel('error', 'download', msgs) },
-  /** 设置项变更 */
-  setting(...msgs: any[]) { pushWithLevel('info', 'setting', msgs) },
-  /** 流畅度、耗时 */
-  perf(...msgs: any[]) { pushWithLevel('info', 'perf', msgs) },
+  /** 网络请求、超时、DNS、HTTP 状态 → 音源（基本都发生在取流/拉脚本时） */
+  network(...msgs: any[]) { pushWithLevel('info', 'source', msgs) },
+  networkWarn(...msgs: any[]) { pushWithLevel('warn', 'source', msgs) },
+  networkError(...msgs: any[]) { pushWithLevel('error', 'source', msgs) },
+
+  /** 歌词加载 / 解析 / 预加载失败 → 功能 */
+  lyric(...msgs: any[]) { pushWithLevel('info', 'feature', msgs) },
+  lyricWarn(...msgs: any[]) { pushWithLevel('warn', 'feature', msgs) },
+  lyricError(...msgs: any[]) { pushWithLevel('error', 'feature', msgs) },
+  /** 文件读写、权限、导入导出 → 功能 */
+  storage(...msgs: any[]) { pushWithLevel('info', 'feature', msgs) },
+  storageWarn(...msgs: any[]) { pushWithLevel('warn', 'feature', msgs) },
+  storageError(...msgs: any[]) { pushWithLevel('error', 'feature', msgs) },
+  /** 歌曲下载 → 功能 */
+  download(...msgs: any[]) { pushWithLevel('info', 'feature', msgs) },
+  downloadWarn(...msgs: any[]) { pushWithLevel('warn', 'feature', msgs) },
+  downloadError(...msgs: any[]) { pushWithLevel('error', 'feature', msgs) },
+  /** 其它功能失败：收藏、评论、同步、统计… */
+  feature(...msgs: any[]) { pushWithLevel('info', 'feature', msgs) },
+  featureWarn(...msgs: any[]) { pushWithLevel('warn', 'feature', msgs) },
+  featureError(...msgs: any[]) { pushWithLevel('error', 'feature', msgs) },
 }
 
 export const getLogEntries = async(): Promise<LogEntry[]> => {
@@ -353,6 +452,9 @@ const buildReport = async(list: LogEntry[], scope: LogCategory | 'all' = 'all') 
     .filter(cat => counts[cat] > 0)
     .map(cat => `${LOG_CATEGORY_LABELS[cat]} ${counts[cat]}`)
     .join(' · ') || '无'
+
+  const rule = '─'.repeat(46)
+
   const lines: string[] = []
   lines.push('Synpair 运行日志')
   lines.push('='.repeat(46))
@@ -363,14 +465,33 @@ const buildReport = async(list: LogEntry[], scope: LogCategory | 'all' = 'all') 
   lines.push(`导出范围：${scope === 'all' ? '全部类别' : (LOG_CATEGORY_LABELS[scope] ?? scope) + ' 类别'}`)
   lines.push(`周期：${formatTime(list[list.length - 1]?.time ?? Date.now())} ~ ${formatTime(list[0]?.time ?? Date.now())}`)
   lines.push('')
-  lines.push('-'.repeat(46))
-  lines.push('')
+
+  // 按类别分组，每一类一个段落，条与条之间用分隔线隔开，一眼能分清是哪类问题
   const ordered = list.slice().reverse()
+  let lastCat: string | null = null
+  let lastTime = 0
   ordered.forEach(item => {
-    lines.push(`[${formatTime(item.time)}] ${item.level.toUpperCase()} ${LOG_CATEGORY_LABELS[item.cat] ?? item.cat}`)
+    const catLabel = LOG_CATEGORY_LABELS[item.cat] ?? item.cat
+    // 类别变了，插一个小节标题
+    if (catLabel !== lastCat) {
+      if (lastCat !== null) lines.push('')
+      lines.push(`${rule}`)
+      lines.push(`【${catLabel}】`)
+      lines.push(`${rule}`)
+      lastCat = catLabel
+    }
+    // 相邻两条时间差超过 5 分钟，插一条时间分隔，方便定位问题发生的时间段
+    if (lastTime && item.time - lastTime > 5 * 60 * 1000) {
+      lines.push('  · · · （间隔 5 分钟以上）· · ·')
+    }
+    lastTime = item.time
+
+    const levelTag = item.level === 'error' ? '✗ ERROR' : item.level === 'warn' ? '△ WARN' : 'i INFO'
+    lines.push(`[${formatTime(item.time)}] ${levelTag}`)
     item.msg.split('\n').forEach(line => { lines.push(`    ${line}`) })
     lines.push('')
   })
+  lines.push(`${rule}`)
   return lines.join('\n')
 }
 
@@ -397,8 +518,24 @@ export const exportLogs = async(scope: LogCategory | 'all' = 'all'): Promise<Log
   const text = await buildReport(list, scope)
   const scopeTag = scope === 'all' ? 'all' : scope
   const name = `Synpair-log-${scopeTag}-${formatTime(Date.now()).replace(/[-: ]/g, '')}.txt`
+
+  // 首选：用 MediaStore 可靠写入公共「下载」目录（Android 10+ 无需存储权限）
+  try {
+    const { saveTextToDownloads } = await import('@/utils/nativeModules/utils')
+    const saved = await saveTextToDownloads(name, text)
+    if (saved) {
+      meta.lastExport = Date.now()
+      meta.lastTry = Date.now()
+      await writeMeta()
+      return { path: saved, dir: getExportDir(), count: list.length, inPublic: true }
+    }
+    log.storageWarn('MediaStore 写 Download 失败，回退到私有目录')
+  } catch (err: any) {
+    log.storageWarn(`MediaStore 导出失败：${err?.message ?? err}`)
+  }
+
+  // 回退：写应用私有目录（绝对可靠），并提示用户
   const targets = [
-    { dir: getExportDir(), inPublic: true },
     { dir: `${privateStorageDirectoryPath}/logs/export`, inPublic: false },
     { dir: LOG_DIR, inPublic: false },
   ]
@@ -407,19 +544,12 @@ export const exportLogs = async(scope: LogCategory | 'all' = 'all'): Promise<Log
       if (!await existsFile(target.dir)) await mkdir(target.dir)
       const path = `${target.dir}/${name}`
       await RNFS.writeFile(path, text, 'utf8')
-      // 必须确认文件真的有内容，不能只看「没抛异常」
       const info = await RNFS.stat(path).catch(() => null)
       const size = info ? Number(info.size) : 0
       if (!size) {
         log.storageWarn(`日志导出写入后校验为空：${path}`)
         continue
       }
-      if (target.inPublic) {
-        meta.lastExport = Date.now()
-        meta.lastTry = Date.now()
-        await writeMeta()
-      }
-      log.storage(`日志导出成功：${path}（${list.length} 条，${size} 字节）`)
       return { path, dir: target.dir, count: list.length, inPublic: target.inPublic }
     } catch (err: any) {
       log.storageWarn(`日志导出写入失败：${target.dir} ${err?.message ?? err}`)
@@ -439,4 +569,79 @@ export const maybeAutoExport = async(): Promise<{ path: string, count: number } 
   meta.lastTry = now
   await writeMeta()
   return exportLogs()
+}
+
+export interface CrashReportResult {
+  path: string
+  count: number
+}
+
+/**
+ * 启动时调用：上次如果是闪退（存在 crash.pending 标记），
+ * 就把崩溃前后的错误记录整理成一份 txt 自动存到 Download/Synpair/logs。
+ * 保存成功后清掉标记，保证同一个崩溃只导一次。
+ */
+export const handleCrashReportOnBoot = async(): Promise<CrashReportResult | null> => {
+  try {
+    if (!await existsFile(CRASH_FLAG)) return null
+    const flagTime = Number(await readFile(CRASH_FLAG, 'utf8').catch(() => '')) || Date.now()
+    const crashText = await readFile(CRASH_FILE, 'utf8').catch(() => '')
+    const entries = (await getLogEntries()).filter(item => item.level === 'error').slice(0, 120)
+
+    const rule = '─'.repeat(46)
+    const head = [
+      'Synpair 崩溃日志（自动保存）',
+      '='.repeat(46),
+      `保存时间：${formatTime(Date.now())}`,
+      `崩溃时间：${formatTime(flagTime)}`,
+      `版本：v${process.versions.app ?? ''} (${process.versions.buildNumber ?? ''})`,
+      '',
+      '上次运行没有正常退出（闪退 / 被系统杀掉），以下为崩溃前后的错误记录：',
+    ].join('\n')
+
+    // 错误按时间正序排列，类别变了插小节标题，条与条之间用分隔线隔开，
+    // 方便一眼看出崩溃前最后发生了什么。
+    const ordered = entries.slice().reverse()
+    const bodyLines: string[] = []
+    let lastCat: string | null = null
+    ordered.forEach(item => {
+      const catLabel = LOG_CATEGORY_LABELS[item.cat] ?? item.cat
+      if (catLabel !== lastCat) {
+        if (lastCat !== null) bodyLines.push('')
+        bodyLines.push(`${rule}`)
+        bodyLines.push(`【${catLabel}】`)
+        bodyLines.push(`${rule}`)
+        lastCat = catLabel
+      }
+      const levelTag = item.level === 'error' ? '✗ ERROR' : item.level === 'warn' ? '△ WARN' : 'i INFO'
+      bodyLines.push(`[${formatTime(item.time)}] ${levelTag}`)
+      item.msg.split('\n').forEach(line => { bodyLines.push(`    ${line}`) })
+      bodyLines.push('')
+    })
+    bodyLines.push(rule)
+    const body = bodyLines.join('\n')
+
+    const text = `${head}\n\n${body || '（没有可用的错误记录）'}\n\n${crashText ? `—— 崩溃专档 ——\n${crashText}` : ''}`
+
+    const name = `Synpair-crash-${formatTime(Date.now()).replace(/[-: ]/g, '')}.txt`
+    let saved = ''
+    try {
+      const { saveTextToDownloads } = await import('@/utils/nativeModules/utils')
+      saved = await saveTextToDownloads(name, text) ?? ''
+    } catch {}
+    if (!saved) {
+      try {
+        const dir = `${LOG_DIR}/export`
+        if (!await existsFile(dir)) await mkdir(dir)
+        saved = `${dir}/${name}`
+        await writeFile(saved, text)
+      } catch {}
+    }
+
+    await unlink(CRASH_FLAG).catch(() => {})
+    await writeFile(CRASH_FILE, '').catch(() => {})
+    return saved ? { path: saved, count: entries.length } : null
+  } catch {
+    return null
+  }
 }

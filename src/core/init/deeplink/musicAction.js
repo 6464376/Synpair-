@@ -119,6 +119,20 @@ const filterInfoByPlayMusic = musicInfo => {
         { key: 'mrcUrl', types: ['string'], max: 1024 },
       ], musicInfo)
       break
+    case 'qs':
+      musicInfo = dataVerify([
+        { key: 'name', types: ['string'], required: true, max: 200 },
+        { key: 'singer', types: ['string'], required: true, max: 200 },
+        { key: 'source', types: ['string'], required: true },
+        // 汽水的歌曲 ID 是 19 位雪花号，用字符串承载避免精度丢失
+        { key: 'songmid', types: ['string', 'number'], max: 64, required: true },
+        { key: 'img', types: ['string'], max: 1024 },
+        { key: 'albumId', types: ['string', 'number'], max: 64 },
+        { key: 'interval', types: ['string'], max: 64 },
+        { key: 'albumName', types: ['string'], max: 64 },
+        { key: 'types', types: ['object'], required: true },
+      ], musicInfo)
+      break
     default: throw new Error('Unknown source: ' + musicInfo.source)
   }
   musicInfo.types = qualityFilter(musicInfo.source, musicInfo.types)

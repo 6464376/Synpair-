@@ -44,8 +44,10 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo => {
     meta.filePath = oldMusicInfo.filePath ?? oldMusicInfo.songmid ?? ''
     meta.ext = oldMusicInfo.ext ?? /\.(\w+)$/.exec(meta.filePath as string)?.[1] ?? ''
   } else {
-    meta.qualitys = oldMusicInfo.types
-    meta._qualitys = oldMusicInfo._types
+    // 只提供取流的脚本不声明档位时 types / _types 会是 undefined，
+    // 之前直接写进 meta 后，取流里 meta._qualitys[q] 会抛 TypeError
+    meta.qualitys = oldMusicInfo.types ?? []
+    meta._qualitys = oldMusicInfo._types ?? {}
     meta.albumId = oldMusicInfo.albumId
     if (meta._qualitys.flac32bit && !meta._qualitys.flac24bit) {
       meta._qualitys.flac24bit = meta._qualitys.flac32bit
@@ -98,8 +100,8 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
     oInfo._types = {}
   } else {
     oInfo.albumId = minfo.meta.albumId
-    oInfo.types = minfo.meta.qualitys
-    oInfo._types = minfo.meta._qualitys
+    oInfo.types = minfo.meta.qualitys ?? []
+    oInfo._types = minfo.meta._qualitys ?? {}
 
     switch (minfo.source) {
       case 'kg':
@@ -129,6 +131,7 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
 export const fixNewMusicInfoQuality = (musicInfo: LX.Music.MusicInfo) => {
   if (musicInfo.source == 'local') return musicInfo
 
+  if (!musicInfo.meta._qualitys) (musicInfo.meta as any)._qualitys = {}
   // @ts-expect-error
   if (musicInfo.meta._qualitys.flac32bit && !musicInfo.meta._qualitys.flac24bit) {
     // @ts-expect-error

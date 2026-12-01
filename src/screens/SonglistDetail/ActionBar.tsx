@@ -51,7 +51,7 @@ export default memo(() => {
         activeOpacity={0.7}
         accessibilityLabel={t('back')}
       >
-        <Icon name="back-2" size={14} color={c.label2} />
+        <Icon name="chevron-left-2" size={14} color={c.label2} />
       </TouchableOpacity>
     </View>
   )

@@ -124,7 +124,10 @@ export default memo(() => {
 
 
   return (
-    <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+    <View style={{
+      ...styles.container,
+      backgroundColor: theme.isDark ? 'rgba(24, 30, 46, 0.94)' : 'rgba(246, 249, 255, 0.92)',
+    }}>
       <Header />
       <ScrollView style={styles.menus}>
         <View style={styles.list}>

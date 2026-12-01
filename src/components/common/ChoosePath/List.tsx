@@ -174,7 +174,11 @@ export default forwardRef<ListType, ListProps>(({
 
   return (
     <Modal ref={modalRef} bgHide={false} statusBarPadding={false}>
-      <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+      <View style={{
+        ...styles.container,
+        // 全屏选择页也换成淡彩磨砂底，避免「一整块白」
+        backgroundColor: theme.isDark ? 'rgba(24, 30, 46, 0.94)' : 'rgba(246, 249, 255, 0.92)',
+      }}>
         <Header
           onRefreshDir={async(path) => readDir(path, readOptions.current.dirOnly, readOptions.current.filter, true)}
           onOpenDir={async(path) => readDir(path, readOptions.current.dirOnly, readOptions.current.filter, false, true)}

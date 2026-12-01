@@ -9,13 +9,14 @@ import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { closeMiniSheet, getMiniSheetState, subscribeMiniSheet, type MiniSheetItem } from '@/core/miniSheet'
+import { GlassFrost } from './GlassBlur'
 
 export type { MiniSheetItem }
 
-/** 面板底色：和 AppDialog / 设置卡统一，一层近乎不透明的暖白（暗色是深紫灰） */
+/** 面板底色：和 AppDialog / 设置卡统一，一层半透明玻璃（暗色是深紫灰） */
 export const useSheetSurface = () => {
   const theme = useTheme()
-  return theme.isDark ? '#2A2130' : '#FFF8FC'
+  return theme.isDark ? 'rgba(42, 33, 48, 0.82)' : 'rgba(255, 250, 253, 0.80)'
 }
 
 interface Props {
@@ -51,12 +52,16 @@ const MiniSheet = ({ visible, title, subtitle, items, onSelect, onHide }: Props)
   }, [onSelect, onHide])
 
   return (
-    <Modal ref={modalRef} bgColor="rgba(32, 17, 28, 0.46)" onHide={onHide}>
+    // blur=false：底部抽屉式面板不做全屏毛玻璃虚化，背后的列表内容保持清晰可见
+    // （之前叠了 BlurView + 深色遮罩，点「···」菜单时整页歌单都糊掉，看不到上下文）。
+    <Modal ref={modalRef} bgColor="rgba(18, 14, 26, 0.28)" blur={false} onHide={onHide}>
       <View style={styles.host} pointerEvents="box-none">
         <View
           style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft, maxHeight }]}
           onStartShouldSetResponder={() => true}
         >
+          {/* 毛玻璃雾层：和 Dock / 设置卡同一套玻璃质感，跟着「模糊强度」变厚变薄 */}
+          <GlassFrost />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>

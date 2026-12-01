@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
+import { GlassFrost } from './GlassBlur'
 import Text from './Text'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useTheme } from '@/store/theme/hook'
@@ -49,14 +50,16 @@ export default () => {
   const { title, message, actions } = state.options
   // 两个按钮时横排，三个及以上竖排（更接近系统动作列表的层级）
   const horizontal = actions.length <= 2
-  const surface = theme.isDark ? 'rgba(38, 31, 42, 0.98)' : 'rgba(255, 250, 253, 0.98)'
+  // 半透明磨砂底：面板自带毛玻璃质感，背后内容不被全屏模糊
+  const surface = theme.isDark ? 'rgba(42, 34, 48, 0.82)' : 'rgba(255, 250, 253, 0.80)'
 
   return (
     <Modal
       ref={modalRef}
       bgHide
       keyHide
-      bgColor="rgba(38, 20, 34, 0.46)"
+      blur={false}
+      bgColor="rgba(38, 20, 34, 0.40)"
       onHide={() => { closeAppDialog('') }}
     >
       <View style={styles.center}>
@@ -64,6 +67,7 @@ export default () => {
           style={[styles.card, { backgroundColor: surface, borderColor: c.glassBorderSoft }]}
           onStartShouldSetResponder={() => true}
         >
+          <GlassFrost />
           <View style={styles.textWrap}>
             {title
               ? <Text size={17} color={c.label} style={styles.title} numberOfLines={3}>{title}</Text>
@@ -99,6 +103,8 @@ const styles = createStyle({
     maxWidth: 360,
     borderRadius: 26,
     borderWidth: StyleSheet.hairlineWidth,
+    // 雾层绝对定位铺满整卡，必须裁到圆角内，否则四角露出直角
+    overflow: 'hidden',
     paddingTop: 22,
     paddingBottom: 14,
     paddingHorizontal: 18,

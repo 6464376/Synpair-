@@ -19,6 +19,7 @@ const SOURCE_LABEL: Record<string, string> = {
   tx: 'QQ 音乐',
   wy: '网易云音乐',
   mg: '咪咕音乐',
+  qs: '汽水音乐',
   bd: '百度音乐',
   xm: '小蜜音乐',
   local: '本地',
@@ -134,7 +135,6 @@ export const downloadMusic = async(
     }
 
     toast(`开始下载 ${name || '歌曲'}`)
-    log.event(`开始下载：${name} - ${singer} [${sourceLabel} / ${quality}] → ${path}`)
 
     let totalBytes = 0
     let lastPercent = -1
@@ -185,7 +185,7 @@ export const downloadMusic = async(
           if (await existsFile(target)) coverPath = target
         }
       } catch (err: any) {
-        log.warn(`封面下载失败：${name} ${err?.message ?? err}`)
+        log.featureWarn(`封面下载失败：${name} ${err?.message ?? err}`)
       }
     }
     if (withLyric) {
@@ -201,7 +201,7 @@ export const downloadMusic = async(
           if (await existsFile(target)) lyricPath = target
         }
       } catch (err: any) {
-        log.warn(`歌词保存失败：${name} ${err?.message ?? err}`)
+        log.featureWarn(`歌词保存失败：${name} ${err?.message ?? err}`)
       }
     }
 
@@ -231,11 +231,10 @@ export const downloadMusic = async(
       bytes,
       createdAt: result.createdAt,
     })
-    log.event(`下载完成：${fileName}（${Math.round(bytes / 1024)} KB）`)
     emit({ phase: 'done', percent: 100, bytesWritten: bytes, totalBytes: bytes || totalBytes, message: '下载完成' })
     return result
   } catch (err: any) {
-    log.error(`下载失败：${name} ${err?.message ?? err}`)
+    log.featureError(`下载失败：${name} ${err?.message ?? err}`)
     emit({ phase: 'error', percent: 0, bytesWritten: 0, totalBytes: 0, message: err?.message ?? '下载失败' })
     throw err
   } finally {

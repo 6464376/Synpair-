@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Rect;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.AudioDeviceCallback;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.net.Uri;
@@ -84,6 +85,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     this.reactContext = reactContext;
     utilsEvent = new UtilsEvent(reactContext);
     registerScreenBroadcastReceiver();
+    registerAudioDeviceCallback();
     reactContext.addActivityEventListener(galleryListener);
   }
 
@@ -111,6 +113,50 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     return "UtilsModule";
   }
 
+  /**
+   * 用 MediaStore 把文本写入公共「下载」目录（Android 10+ 官方推荐，无需存储权限）。
+   * 之前直接写 Environment.getExternalStorageDirectory()/Download 在部分机型上失败、
+   * 导致导出的日志文件是空的，这里改用 MediaStore 保证可靠落盘。
+   *
+   * @param fileName 文件名（不含路径）
+   * @param content  文本内容
+   * @param promise  成功回传完整路径，失败回传 null
+   */
+  @ReactMethod
+  public void saveTextToDownloads(String fileName, String content, Promise promise) {
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        android.content.ContentValues values = new android.content.ContentValues();
+        values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+        values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+        values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+          android.os.Environment.DIRECTORY_DOWNLOADS + "/Synpair/logs");
+        android.net.Uri collection = android.provider.MediaStore.Downloads.getContentUri(
+          android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        android.net.Uri uri = reactContext.getContentResolver().insert(collection, values);
+        if (uri == null) { promise.resolve(null); return; }
+        try (java.io.OutputStream os = reactContext.getContentResolver().openOutputStream(uri)) {
+          if (os == null) { promise.resolve(null); return; }
+          os.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        promise.resolve(uri.toString());
+      } else {
+        // 低版本：仍走传统 File 写入（此时传统路径可写）
+        File dir = new File(android.os.Environment.getExternalStorageDirectory(),
+          "Download/Synpair/logs");
+        if (!dir.exists()) dir.mkdirs();
+        File file = new File(dir, fileName);
+        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(file)) {
+          fos.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        promise.resolve(file.getAbsolutePath());
+      }
+    } catch (Exception e) {
+      Log.e("UtilsModule", "saveTextToDownloads failed", e);
+      promise.resolve(null);
+    }
+  }
+
   @ReactMethod
   public void addListener(String eventName) {
     if (listenerCount == 0) {
@@ -133,6 +179,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     /** System Defined Broadcast */
     theFilter.addAction(Intent.ACTION_SCREEN_ON);
     theFilter.addAction(Intent.ACTION_SCREEN_OFF);
+    theFilter.addAction(AudioManager.ACTION_HEADSET_PLUG);
 
     BroadcastReceiver screenOnOffReceiver = new BroadcastReceiver() {
       @Override
@@ -151,11 +198,41 @@ public class UtilsModule extends ReactContextBaseJavaModule {
             params.putString("state", "ON");
             utilsEvent.sendEvent(utilsEvent.SCREEN_STATE, params);
             break;
+          case AudioManager.ACTION_HEADSET_PLUG:
+            // 有线耳机插拔：同步通知设备变化，触发音质重新适配
+            notifyAudioDeviceChanged(intent.getIntExtra("state", 0) == 1 ? "added" : "removed");
+            break;
         }
       }
     };
 
     reactContext.registerReceiver(screenOnOffReceiver, theFilter);
+  }
+
+  /** 监听音频输出设备变化（蓝牙耳机 / 有线耳机 / 音箱插拔），通知 JS 重新适配音质 */
+  private AudioDeviceCallback audioDeviceCallback;
+  private void registerAudioDeviceCallback() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+    AudioManager audioManager = (AudioManager) reactContext.getSystemService(Context.AUDIO_SERVICE);
+    if (audioManager == null) return;
+    audioDeviceCallback = new AudioDeviceCallback() {
+      @Override
+      public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+        notifyAudioDeviceChanged("added");
+      }
+      @Override
+      public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+        notifyAudioDeviceChanged("removed");
+      }
+    };
+    audioManager.registerAudioDeviceCallback(audioDeviceCallback, null);
+  }
+
+  private void notifyAudioDeviceChanged(String action) {
+    WritableMap params = Arguments.createMap();
+    params.putString("action", action);
+    utilsEvent.sendEvent(utilsEvent.AUDIO_DEVICE_CHANGED, params);
+    Log.d("Utils", "Audio device changed: " + action);
   }
 
   @ReactMethod
@@ -258,23 +335,44 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   /**
-   Gets the device's WiFi interface IP address
-   @return device's WiFi IP if connected to WiFi, else '0.0.0.0'
+   Gets the device's WiFi interface IP address.
+   优先用 NetworkInterface 枚举所有网卡，找出非回环的 IPv4 地址。
+   这样无论是连 WiFi、开热点（手机作为 AP，WiFi 网卡处于 softap 模式）还是
+   有线/虚拟网卡，都能拿到真实的本机 IP，避免开热点时 getConnectionInfo 拿到
+   0.0.0.0 或旧 IP，导致局域网服务器自动发现扫描到错误网段。
+   @return device's IP, else '0.0.0.0'
    */
   @ReactMethod
   public void getWIFIIPV4Address(final Promise promise) throws Exception {
-    // https://github.com/pusherman/react-native-network-info/blob/master/android/src/main/java/com/pusherman/networkinfo/RNNetworkInfo.java
-    WifiManager wifi = (WifiManager) reactContext.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
     new Thread(new Runnable() {
       public void run() {
+        String best = "0.0.0.0";
         try {
-          WifiInfo info = wifi.getConnectionInfo();
-          int ipAddress = info.getIpAddress();
-          @SuppressLint("DefaultLocale") String stringip = String.format("%d.%d.%d.%d", (ipAddress & 0xff), (ipAddress >> 8 & 0xff),
-            (ipAddress >> 16 & 0xff), (ipAddress >> 24 & 0xff));
-          promise.resolve(stringip);
-        }catch (Exception e) {
-          promise.resolve(null);
+          java.util.Enumeration<java.net.NetworkInterface> ifaces = java.net.NetworkInterface.getNetworkInterfaces();
+          while (ifaces.hasMoreElements()) {
+            java.net.NetworkInterface iface = ifaces.nextElement();
+            if (!iface.isUp()) continue;
+            java.util.Enumeration<java.net.InetAddress> addrs = iface.getInetAddresses();
+            while (addrs.hasMoreElements()) {
+              java.net.InetAddress addr = addrs.nextElement();
+              if (addr.isLoopbackAddress()) continue;
+              if (!(addr instanceof java.net.Inet4Address)) continue;
+              String ip = addr.getHostAddress();
+              if (ip == null) continue;
+              // 优先返回 wlan / ap 相关的网卡（WiFi 或热点）
+              String name = iface.getName().toLowerCase();
+              if (name.contains("wlan") || name.contains("ap0") || name.contains("softap")) {
+                best = ip;
+                break;
+              }
+              if ("0.0.0.0".equals(best)) best = ip;
+            }
+            if (!"0.0.0.0".equals(best) && (iface.getName().toLowerCase().contains("wlan")
+                || iface.getName().toLowerCase().contains("ap"))) break;
+          }
+          promise.resolve(best);
+        } catch (Exception e) {
+          promise.resolve("0.0.0.0");
         }
       }
     }).start();
@@ -481,6 +579,52 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   /**
+   * 用系统默认播放器/文件管理器打开单个音频文件（「已下载歌曲」里的「打开文件」按钮）
+   * 通过 FileProvider 授权 content:// URI 给外部应用，避免 file:// 在 API24+ 被禁止。
+   */
+  @ReactMethod
+  public void openFile(String filePath, Promise promise) {
+    try {
+      File file = new File(filePath);
+      if (!file.exists()) {
+        promise.reject("Utils", "openFile: file does not exist '" + filePath + "'");
+        return;
+      }
+      // 根据扩展名给个合理的音频 MIME，未知时退回通用 audio/*，让系统挑合适的处理者
+      String mime = "audio/*";
+      String name = file.getName().toLowerCase();
+      if (name.endsWith(".mp3")) mime = "audio/mpeg";
+      else if (name.endsWith(".flac")) mime = "audio/flac";
+      else if (name.endsWith(".wav")) mime = "audio/wav";
+      else if (name.endsWith(".m4a") || name.endsWith(".aac")) mime = "audio/mp4";
+      else if (name.endsWith(".ogg") || name.endsWith(".oga")) mime = "audio/ogg";
+
+      Uri contentUri;
+      if (Build.VERSION.SDK_INT >= 24) {
+        contentUri = FileProvider.getUriForFile(getReactApplicationContext(),
+            getReactApplicationContext().getApplicationInfo().packageName + ".provider", file);
+      } else {
+        contentUri = Uri.fromFile(file);
+      }
+
+      Intent intent = new Intent(Intent.ACTION_VIEW);
+      intent.setDataAndType(contentUri, mime);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      // 显式把读权限授权给所有能处理这个 Intent 的组件
+      intent.addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+
+      Activity activity = reactContext.getCurrentActivity();
+      if (activity != null) activity.startActivity(intent);
+      else reactContext.startActivity(intent);
+      promise.resolve(true);
+    } catch (Exception e) {
+      Log.e("Utils", "openFile exception: " + e.getMessage(), e);
+      promise.resolve(false);
+    }
+  }
+
+  /**
    * 设备音频输出能力（设置 → 音源与音质 → 设备音质）
    * 采样率、缓冲帧数、低延迟/ProAudio 特性、当前输出设备、系统解码器支持的格式。
    */
@@ -545,6 +689,33 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } catch (Exception e) {
       promise.reject("AUDIO_INFO_ERROR", e);
     }
+  }
+
+  /** 打开系统「默认应用 → 音乐」设置页；各厂商路径不同，逐个兜底 */
+  @ReactMethod
+  public void openDefaultMusicSettings(Promise promise) {
+    Activity activity = getCurrentActivity();
+    if (activity == null) {
+      promise.resolve(false);
+      return;
+    }
+    String[] actions = {
+      "android.settings.MANAGE_DEFAULT_APPS_SETTINGS",
+      android.provider.Settings.ACTION_APPLICATION_SETTINGS,
+      android.provider.Settings.ACTION_SOUND_SETTINGS,
+    };
+    for (String action : actions) {
+      try {
+        Intent intent = new Intent(action);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        activity.startActivity(intent);
+        promise.resolve(true);
+        return;
+      } catch (Throwable ignored) {
+        // 换下一个
+      }
+    }
+    promise.resolve(false);
   }
 }
 

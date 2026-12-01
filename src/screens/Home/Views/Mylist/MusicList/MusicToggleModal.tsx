@@ -59,6 +59,7 @@ const Empty = ({ loading, error, onReload }: { loading: boolean, error: boolean,
     : error
       ? t('list_error')
       : t('no_item')
+  const hint = '找不到别的平台上的同一首歌。\n换源要先「搜到」候选：只提供取流、不支持搜索的音源脚本搜不到任何结果。\n可以先在 设置 → 音源 里填入汽水 Cookie 再试，汽水是内置搜索，不依赖脚本。'
   return (
     <View style={styles.noitem}>
       {
@@ -68,6 +69,9 @@ const Empty = ({ loading, error, onReload }: { loading: boolean, error: boolean,
           <Text color={theme['c-font-label']}>{label}</Text>
         )
       }
+      {!loading && !error
+        ? <Text size={11.5} color={theme['c-font-label']} style={styles.emptyHint}>{hint}</Text>
+        : null}
     </View>
   )
 }
@@ -412,6 +416,13 @@ const styles = createStyle({
     flexShrink: 1,
     width: 600,
     maxWidth: '100%',
+  },
+  emptyHint: {
+    marginTop: 10,
+    lineHeight: 17,
+    textAlign: 'center',
+    paddingHorizontal: 18,
+    opacity: 0.85,
   },
   tabContainer: {
     flexGrow: 0,

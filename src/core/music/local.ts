@@ -15,6 +15,7 @@ import {
 import { getLocalFilePath } from '@/utils/music'
 import { readLyric, readPic } from '@/utils/localMediaMetadata'
 import { stat } from '@/utils/fs'
+import { getLrclibLyricInfoForMusic } from './lrclib'
 
 const getOtherSourceByLocal = async<T>(musicInfo: LX.Music.MusicInfoLocal, handler: (infos: LX.Music.MusicInfoOnline[]) => Promise<T>) => {
   let result: LX.Music.MusicInfoOnline[] = []
@@ -218,14 +219,21 @@ export const getLyricInfo = async({ musicInfo, isRefresh, skipFileLyric, onToggl
   } catch {}
 
   onToggleSource()
-  return getOtherSourceByLocal(musicInfo, async(otherSource) => {
-    return getOnlineOtherSourceLyricInfo({ musicInfos: [...otherSource], onToggleSource, isRefresh }).then(async({ lyricInfo, musicInfo: targetMusicInfo, isFromCache }) => {
-      void saveLyric(musicInfo, lyricInfo)
+  try {
+    return await getOtherSourceByLocal(musicInfo, async(otherSource) => {
+      return getOnlineOtherSourceLyricInfo({ musicInfos: [...otherSource], onToggleSource, isRefresh }).then(async({ lyricInfo, musicInfo: targetMusicInfo, isFromCache }) => {
+        void saveLyric(musicInfo, lyricInfo)
 
-      if (isFromCache) return buildLyricInfo(lyricInfo)
-      void saveLyric(targetMusicInfo, lyricInfo)
+        if (isFromCache) return buildLyricInfo(lyricInfo)
+        void saveLyric(targetMusicInfo, lyricInfo)
 
-      return buildLyricInfo(lyricInfo)
+        return buildLyricInfo(lyricInfo)
+      })
     })
-  })
+  } catch {}
+
+  // 所有音源都失败，最后从 LRCLIB 免费歌词库兜底
+  const lyricInfo = await getLrclibLyricInfoForMusic(musicInfo)
+  void saveLyric(musicInfo, lyricInfo)
+  return buildLyricInfo(lyricInfo)
 }

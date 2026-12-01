@@ -1,12 +1,18 @@
-import { memo, useMemo, useEffect, useRef, useCallback } from 'react'
-import { View, FlatList, type FlatListProps, type LayoutChangeEvent, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
+import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react'
+import { View, FlatList, Text, Animated, type FlatListProps, type LayoutChangeEvent, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
 // import { useLayout } from '@/utils/hooks'
 import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 // import { useComponentIds } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { usePlayerMusicInfo } from '@/store/player/hook'
+import { useParallaxColors } from '@/theme/parallaxColors'
+import { useTextShadow } from '@/store/theme/hook'
 import { AnimatedColorText } from '@/components/common/Text'
+import WordLyricText from '@/components/common/WordLyricText'
+import { getPosition } from '@/plugins/player'
+import { parseLxLyric, findWordLine, getSungCount, type LyricWordLine } from '@/core/lyricWord'
 import { setSpText } from '@/utils/pixelRatio'
 import playerState from '@/store/player/state'
 import { scrollTo } from '@/utils/scroll'
@@ -60,17 +66,116 @@ interface LineProps {
   line: Line
   lineNum: number
   activeLine: number
+  wordLine: LyricWordLine | null
   onLayout: (lineNum: number, height: number, width: number) => void
 }
-const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
+
+/** 卡拉OK逐字染色：按播放进度把当前行已唱部分染成主色 */
+const WordLine = ({ words, lineTime, text, size, lineHeight, textAlign }: {
+  words: LyricWordLine['words']
+  lineTime: number
+  text: string
+  size: number
+  lineHeight: number
+  textAlign: 'auto' | 'left' | 'right' | 'center' | 'justify'
+}) => {
+  const c = useParallaxColors()
   const theme = useTheme()
+  const textShadow = useTextShadow()
+  const [sungCount, setSungCount] = useState(0)
+
+  useEffect(() => {
+    let disposed = false
+    const update = () => {
+      void getPosition().then(pos => {
+        if (disposed) return
+        setSungCount(getSungCount(words, pos * 1000 - lineTime))
+      }).catch(() => {})
+    }
+    update()
+    const timer = setInterval(update, 100)
+    return () => {
+      disposed = true
+      clearInterval(timer)
+    }
+  }, [words, lineTime])
+
+  const sung = useMemo(() => {
+    let count = sungCount
+    let out = ''
+    for (const w of words) {
+      if (count <= 0) break
+      out += w.text.slice(0, count)
+      count -= w.text.length
+    }
+    return out
+  }, [words, sungCount])
+
+  const rest = sung ? text.slice(sung.length) : text
+
+  return (
+    <Text
+      textBreakStrategy="simple"
+      style={[{
+        ...styles.lineText,
+        textAlign,
+        lineHeight,
+        fontSize: setSpText(size),
+        color: theme['c-350'],
+      }, textShadow ? {
+        textShadowColor: theme['c-primary-dark-300-alpha-800'],
+        textShadowOffset: { width: 0.2, height: 0.2 },
+        textShadowRadius: 2,
+      } : null]}
+    >
+      {sung ? <Text style={{ color: c.accent }}>{sung}</Text> : null}
+      {rest}
+    </Text>
+  )
+}
+
+const SmoothWordLine = ({ wordLine, size, lineHeight, textAlign }: {
+  wordLine: LyricWordLine
+  size: number
+  lineHeight: number
+  textAlign: 'auto' | 'left' | 'right' | 'center' | 'justify'
+}) => {
+  const c = useParallaxColors()
+  const theme = useTheme()
+  return (
+    <WordLyricText
+      wordLine={wordLine}
+      size={size}
+      lineHeight={lineHeight}
+      textAlign={textAlign}
+      activeColor={c.accent}
+      inactiveColor={theme['c-350']}
+    />
+  )
+}
+
+const LrcLine = memo(({ line, lineNum, activeLine, wordLine, onLayout }: LineProps) => {
+  const theme = useTheme()
+  const isSmoothWordLyric = useSettingValue('player.isSmoothWordLyric')
   const lrcFontSize = useSettingValue('playDetail.vertical.style.lrcFontSize')
   const textAlign = useSettingValue('playDetail.style.align')
+  const isZoomActiveLrc = useSettingValue('player.isZoomActiveLrc')
   const size = lrcFontSize / 10
   const lineHeight = setSpText(size) * 1.3
 
+  const active = activeLine == lineNum
+
+  // 当前行放大 1.08 倍，切换行时平滑过渡（transform 不影响 onLayout 测量）
+  const zoom = useRef(new Animated.Value(active ? 1.08 : 1)).current
+  useEffect(() => {
+    Animated.timing(zoom, {
+      toValue: active && isZoomActiveLrc ? 1.08 : 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start()
+  }, [active, isZoomActiveLrc, zoom])
+
   const colors = useMemo(() => {
-    const active = activeLine == lineNum
     return active ? [
       theme['c-primary'],
       theme['c-primary-alpha-200'],
@@ -91,24 +196,51 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
   // https://stackoverflow.com/a/72822360
   return (
     <View style={styles.line} onLayout={handleLayout}>
-      <AnimatedColorText style={{
-        ...styles.lineText,
-        textAlign,
-        lineHeight,
-      }} textBreakStrategy="simple" color={colors[0]} opacity={colors[2]} size={size}>{line.text}</AnimatedColorText>
-      {
-        line.extendedLyrics.map((lrc, index) => {
-          return (<AnimatedColorText style={{
-            ...styles.lineTranslationText,
-            textAlign,
-            lineHeight: lineHeight * 0.8,
-          }} textBreakStrategy="simple" key={index} color={colors[1]} opacity={colors[2]} size={size * 0.8}>{lrc}</AnimatedColorText>)
-        })
-      }
+      <Animated.View style={{ transform: [{ scale: zoom }] }}>
+        {
+          active && wordLine
+            ? isSmoothWordLyric
+              ? (
+                  <SmoothWordLine
+                    wordLine={wordLine}
+                    size={size}
+                    lineHeight={lineHeight}
+                    textAlign={textAlign}
+                  />
+                )
+              : (
+                  <WordLine
+                    words={wordLine.words}
+                    lineTime={wordLine.time}
+                    text={line.text}
+                    size={size}
+                    lineHeight={lineHeight}
+                    textAlign={textAlign}
+                  />
+                )
+            : (
+                <AnimatedColorText style={{
+                  ...styles.lineText,
+                  textAlign,
+                  lineHeight,
+                }} textBreakStrategy="simple" color={colors[0]} opacity={colors[2]} size={size}>{line.text}</AnimatedColorText>
+              )
+        }
+        {
+          line.extendedLyrics.map((lrc, index) => {
+            return (<AnimatedColorText style={{
+              ...styles.lineTranslationText,
+              textAlign,
+              lineHeight: lineHeight * 0.8,
+            }} textBreakStrategy="simple" key={index} color={colors[1]} opacity={colors[2]} size={size * 0.8}>{lrc}</AnimatedColorText>)
+          })
+        }
+      </Animated.View>
     </View>
   )
 }, (prevProps, nextProps) => {
   return prevProps.line === nextProps.line &&
+    prevProps.wordLine === nextProps.wordLine &&
     prevProps.activeLine != nextProps.lineNum &&
     nextProps.activeLine != nextProps.lineNum
 })
@@ -117,6 +249,13 @@ const wait = async() => new Promise(resolve => setTimeout(resolve, 100))
 export default () => {
   const lyricLines = useLrcSet()
   const { line } = useLrcPlay()
+  // 逐字歌词数据（卡拉OK染色），随歌单歌曲切换重新解析
+  const musicInfo = usePlayerMusicInfo()
+  const isWordByWord = useSettingValue('player.isLyricWordByWord')
+  const wordLines = useMemo(
+    () => (isWordByWord && musicInfo?.lxlrc ? parseLxLyric(musicInfo.lxlrc) : []),
+    [isWordByWord, musicInfo?.lxlrc],
+  )
   const flatListRef = useRef<FlatList>(null)
   const playLineRef = useRef<PlayLineType>(null)
   const isPauseScrollRef = useRef(true)
@@ -299,7 +438,13 @@ export default () => {
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
     return (
-      <LrcLine line={item} lineNum={index} activeLine={line} onLayout={handleLineLayout} />
+      <LrcLine
+        line={item}
+        lineNum={index}
+        activeLine={line}
+        wordLine={findWordLine(wordLines, item.time)}
+        onLayout={handleLineLayout}
+      />
     )
   }
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`

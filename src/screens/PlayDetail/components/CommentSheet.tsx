@@ -8,6 +8,7 @@ import { Icon } from '@/components/common/Icon'
 import Image from '@/components/common/Image'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
+import { GlassFrost } from '@/components/common/GlassBlur'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
@@ -138,7 +139,7 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean; onHide: () => voi
   const currentTotal = activeId == 'hot' ? total.hot : total.new
 
   return (
-    <Modal ref={modalRef} bgColor="rgba(30, 16, 26, 0.52)" onHide={onHide}>
+    <Modal ref={modalRef} blur={false} bgColor="rgba(30, 16, 26, 0.40)" onHide={onHide}>
       <KeyboardAvoidingView
         style={styles.keyboardHost}
         behavior={Platform.OS == 'ios' ? 'padding' : undefined}
@@ -155,6 +156,7 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean; onHide: () => voi
           ]}
           onStartShouldSetResponder={() => true}
         >
+          <GlassFrost />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>

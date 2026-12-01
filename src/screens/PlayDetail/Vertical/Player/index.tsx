@@ -32,8 +32,10 @@ const styles = createStyle({
     flex: 0,
     width: '100%',
     paddingHorizontal: 18,
-    paddingBottom: 10,
-    paddingTop: 4,
+    paddingBottom: 16,
+    paddingTop: 0,
+    // 控制区整体上移
+    marginTop: -34,
     flexDirection: 'column',
   },
 })

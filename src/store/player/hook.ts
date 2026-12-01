@@ -1,4 +1,3 @@
-import { isActive } from '@/utils/tools'
 import { useEffect, useState } from 'react'
 import state, { type InitState } from './state'
 
@@ -73,7 +72,7 @@ export const useProgress = (autoUpdate = true) => {
   useEffect(() => {
     if (!autoUpdate) return
     const handleUpdate = (progress: InitState['progress']) => {
-      if (isActive()) update(progress)
+      update(progress)
     }
     update(state.progress)
     global.state_event.on('playProgressChanged', handleUpdate)

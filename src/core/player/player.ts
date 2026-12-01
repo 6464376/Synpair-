@@ -31,7 +31,8 @@ import { addDislikeInfo } from '@/core/dislikeList'
 import { addPlay as addPlayStat, addSeconds as addSecondsStat } from '@/store/playStat/action'
 import { addPlayHistory } from '@/core/playHistory'
 import { preloadLyrics } from '@/core/lyricPreload'
-import { log } from '@/utils/log'
+import { preloadMusicUrls } from '@/core/musicPreload'
+import { log, formatError } from '@/utils/log'
 
 // import { checkMusicFileAvailable } from '@renderer/utils/music'
 
@@ -161,6 +162,10 @@ export const setMusicUrl = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
     setResource(musicInfo, url, playerState.progress.nowPlayTime)
   }).catch((err: any) => {
     console.log(err)
+    // 播放失败是用户最常反馈的一类，归到「音源」。
+    // 用 formatError 拼出「错误信息 + 可读调用栈」，不再只留一句
+    // 「Cannot convert undefined value to object」这种定位不到来源的话。
+    log.sourceError(`播放失败：${describeMusic(musicInfo)}\n${formatError(err)}`)
     setStatusText(err.message as string)
     global.app_event.error()
     addDelayNextTimeout()
@@ -197,6 +202,8 @@ const handleRestorePlay = async(restorePlayInfo: LX.Player.SavedPlayInfo) => {
 
   // 预加载后续几首的歌词（内部会延后、串行执行，不与取流抢网络）
   preloadLyrics(musicInfo, playMusicInfo.listId)
+  // 预加载后续几首的播放地址（比歌词更影响"按下下一首要等多久"）
+  preloadMusicUrls(musicInfo, playMusicInfo.listId)
 
   void getLyricInfo({ musicInfo }).then((lyricInfo) => {
     if (musicInfo.id != playMusicInfo.musicInfo?.id) return
@@ -211,7 +218,7 @@ const handleRestorePlay = async(restorePlayInfo: LX.Player.SavedPlayInfo) => {
   }).catch((err) => {
     console.log(err)
     if (musicInfo.id != playMusicInfo.musicInfo?.id) return
-    log.sourceWarn(`歌词加载失败：${describeMusic(musicInfo)} ${err?.message ?? err}`)
+    log.lyricWarn(`歌词加载失败：${describeMusic(musicInfo)} ${err?.message ?? err}`)
     setStatusText(global.i18n.t('lyric__load_error'))
   })
 
@@ -232,6 +239,7 @@ const debouncePlay = debounceBackgroundTimer((musicInfo: LX.Player.PlayMusic) =>
   })
 
   preloadLyrics(musicInfo, playerState.playMusicInfo.listId)
+  preloadMusicUrls(musicInfo, playerState.playMusicInfo.listId)
 
   void getLyricInfo({ musicInfo }).then((lyricInfo) => {
     if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
@@ -246,7 +254,7 @@ const debouncePlay = debounceBackgroundTimer((musicInfo: LX.Player.PlayMusic) =>
   }).catch((err) => {
     console.log(err)
     if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
-    log.sourceWarn(`歌词加载失败：${describeMusic(musicInfo)} ${err?.message ?? err}`)
+    log.lyricWarn(`歌词加载失败：${describeMusic(musicInfo)} ${err?.message ?? err}`)
     setStatusText(global.i18n.t('lyric__load_error'))
   })
 }, 200)
@@ -300,7 +308,6 @@ const handlePlay = async() => {
 
   debouncePlay(musicInfo)
 
-  log.event(`播放：${describeMusic(musicInfo)}`)
 
   // 记录听歌统计（定制版 Synpair）
   try {

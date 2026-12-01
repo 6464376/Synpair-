@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
 import ListMenu, { type ListMenuType } from './ListMenu'
 import ListNameEdit, { type ListNameEditType } from './ListNameEdit'
@@ -20,7 +20,11 @@ import { navigations } from '@/navigation'
 import { setActiveList } from '@/core/list'
 import Loading from '@/components/common/Loading'
 import { type Position } from './ListMenu'
+import { requestSyncNow } from '@/core/settingPanel'
 import { showAppDialog } from '@/core/appDialog'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
+import { useHorizontalMode } from '@/utils/hooks'
 
 /**
  * 资料库图标配色：淡彩多色
@@ -37,8 +41,8 @@ const TINT_CREATE: TileTint = { bg: '#D6F2E3', fg: '#2C8A60' }
 const TINT_LOCAL: TileTint = { bg: '#D8F0F4', fg: '#2A8892' }
 const TINT_DOWNLOAD: TileTint = { bg: '#FFE8C5', fg: '#AE7116' }
 const TINT_STAT: TileTint = { bg: '#E8DDFF', fg: '#694CC0' }
-const TINT_SYNC: TileTint = { bg: '#D6EAFB', fg: '#2D6DA6' }
 const TINT_BACKUP: TileTint = { bg: '#DCF2DC', fg: '#387A3D' }
+const TINT_CLOUD: TileTint = { bg: '#D9F1FB', fg: '#2678A8' }
 
 const tileTint = (id: string): TileTint => {
   switch (id) {
@@ -126,6 +130,7 @@ const NavRow = ({ icon, title, desc, onPress, last, tint }: {
 }
 
 export default ({ onOpenList, onOpenDownloads }: { onOpenList: () => void, onOpenDownloads: () => void }) => {
+  const bottomScrollPadding = useBottomScrollPadding()
   const listMenuRef = useRef<ListMenuType>(null)
   const listNameEditRef = useRef<ListNameEditType>(null)
   const listMusicSortRef = useRef<ListMusicSortType>(null)
@@ -133,9 +138,17 @@ export default ({ onOpenList, onOpenDownloads }: { onOpenList: () => void, onOpe
   const listImportExportRef = useRef<ListImportExportType>(null)
   const choosePathRef = useRef<ChoosePathType>(null)
   const c = useParallaxColors()
+  const isHorizontalMode = useHorizontalMode()
   const allList = useMyList()
   const activeListId = useActiveListId()
   const [importTarget, setImportTarget] = useState<'list' | 'local' | 'exportAll'>('list')
+
+  // 歌单同步：点一下直接弹出「立即同步」的内容选择弹窗（全局宿主），
+  // 不再切到设置页，也没有页面切换的卡顿。
+  const handleSyncCloud = useCallback(() => {
+    requestSyncNow()
+  }, [])
+  const cloudDesc = '点一下直接选要同步的歌单内容'
 
   const openStat = () => {
     if (commonState.componentIds.home) navigations.pushPlayStatScreen(commonState.componentIds.home)
@@ -209,16 +222,23 @@ export default ({ onOpenList, onOpenDownloads }: { onOpenList: () => void, onOpe
     <>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomScrollPadding }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="always"
+        onScroll={({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => { reportScroll(nativeEvent.contentOffset.y) }}
+        scrollEventThrottle={16}
       >
-        <PageHeader
-          title="资料库"
-          subtitle="歌单 · 本地歌曲 · 听歌统计"
-          icon="album"
-          color={c.accent}
-        />
+        {/* 竖屏时页面大标题交给全局 Header（避免「资料库」在左上角重复显示） */}
+        {isHorizontalMode
+          ? (
+            <PageHeader
+              title="资料库"
+              subtitle="歌单 · 本地歌曲 · 听歌统计"
+              icon="album"
+              color={c.accent}
+            />
+            )
+          : <View style={styles.headerSpacer} />}
 
         <SectionTitle title="播放列表" action="新建" onAction={handleCreate} />
         <GlassCard>
@@ -243,20 +263,10 @@ export default ({ onOpenList, onOpenDownloads }: { onOpenList: () => void, onOpe
 
         <SectionTitle title="其他" />
         <GlassCard>
-          <NavRow icon="add_folder" title="本地歌曲" desc="从文件夹导入音频文件" tint={TINT_LOCAL} onPress={handleImportLocal} last />
+          <NavRow icon="available_updates" title="歌单同步" desc={cloudDesc} tint={TINT_CLOUD} onPress={() => { void handleSyncCloud() }} />
+          <NavRow icon="add_folder" title="本地歌曲" desc="从文件夹导入音频文件" tint={TINT_LOCAL} onPress={handleImportLocal} />
           <NavRow icon="download-2" title="已下载歌曲" desc="查看下载记录、平台、大小与保存路径" tint={TINT_DOWNLOAD} onPress={onOpenDownloads} />
           <NavRow icon="music_time" title="听歌统计" desc="播放次数、时长与年度歌手" tint={TINT_STAT} onPress={openStat} />
-          <NavRow
-            icon="available_updates"
-            title="同步歌单"
-            desc="从自定义源更新歌单内容"
-            tint={TINT_SYNC}
-            onPress={() => {
-              const target = allList.find(l => 'source' in l && !!(l as LX.List.UserListInfo).source)
-              if (target) handleSync(target as LX.List.UserListInfo)
-              else toast('没有可同步的在线歌单')
-            }}
-          />
         </GlassCard>
 
         <SectionTitle title="歌单备份" />
@@ -294,7 +304,10 @@ const styles = createStyle({
   content: {
     paddingHorizontal: 16,
     paddingTop: 2,
-    paddingBottom: 40,
+  },
+  // 竖屏时全局 Header 已显示标题，这里只留很小的间距，避免顶部出现一大块空白
+  headerSpacer: {
+    height: 8,
   },
   row: {
     flexDirection: 'row',

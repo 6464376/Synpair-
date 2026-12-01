@@ -2,6 +2,7 @@ import { useImperativeHandle, forwardRef, useMemo, useRef } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
+import { GlassFrost } from './GlassBlur'
 import { Icon } from '@/components/common/Icon'
 import { useKeyboard } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
@@ -28,7 +29,7 @@ const styles = createStyle({
     shadowOffset: { width: 0, height: 18 },
     shadowOpacity: 0.22,
     shadowRadius: 36,
-    elevation: 18,
+    // 半透明底上不能用 elevation：Android 会把它渲染成不透明白块
   },
   header: {
     flexGrow: 0,
@@ -104,15 +105,16 @@ export default forwardRef<DialogType, DialogProps>(({
       : null
   }, [c, closeBtn])
 
-  const surface = theme.isDark ? 'rgba(36, 30, 40, 0.97)' : 'rgba(255, 250, 253, 0.97)'
+  // 弹窗也用磨砂玻璃底，别再出现一整块纯白面板
+  const surface = theme.isDark ? 'rgba(38, 44, 62, 0.82)' : 'rgba(248, 250, 255, 0.78)'
 
   return (
-    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor="rgba(38, 20, 34, 0.46)" ref={modalRef}>
+    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} blur={false} bgColor="rgba(38, 20, 34, 0.40)" ref={modalRef}>
       <View style={{ ...styles.centeredView, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
         <View
           style={{ ...styles.modalView, height, backgroundColor: surface, borderColor: c.glassBorderSoft }}
-          onStartShouldSetResponder={() => true}
         >
+          <GlassFrost />
           {title
             ? <View style={styles.header}>
               <Text style={styles.title} size={16} color={c.label} numberOfLines={1}>{title}</Text>

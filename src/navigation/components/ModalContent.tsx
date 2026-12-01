@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { useParallaxColors } from '@/theme/parallaxColors'
+import { GlassFrost } from '@/components/common/GlassBlur'
 
 interface Props {
   children: React.ReactNode
@@ -13,16 +14,17 @@ export default ({ children }: Props) => {
   const c = useParallaxColors()
 
   return (
-    <View style={[styles.centeredView, { backgroundColor: 'rgba(38, 20, 34, 0.46)' }]}>
+    <View style={[styles.centeredView, { backgroundColor: 'rgba(38, 20, 34, 0.40)' }]}>
       <View
         style={[
           styles.modalView,
           {
-            backgroundColor: theme.isDark ? 'rgba(36, 30, 40, 0.98)' : 'rgba(255, 250, 253, 0.98)',
+            backgroundColor: theme.isDark ? 'rgba(42, 34, 48, 0.82)' : 'rgba(255, 250, 253, 0.80)',
             borderColor: c.glassBorderSoft,
           },
         ]}
       >
+        <GlassFrost />
         {children}
       </View>
     </View>

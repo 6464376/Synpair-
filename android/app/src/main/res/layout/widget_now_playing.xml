@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  迷你卡通风格桌面组件
+  结构：左边「贴纸感」圆角封面（白边 + 粉描边）→ 中间歌名/歌手 → 右边三颗圆按钮
+  整体是一张淡粉到淡蓝的奶油渐变卡，圆角 26dp，像一张小贴纸。
+  所有 id 与 NowPlayingWidgetProvider 对应，改样式时不要改名。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:orientation="horizontal"
+  android:gravity="center_vertical"
+  android:paddingLeft="13dp"
+  android:paddingRight="11dp"
+  android:paddingTop="11dp"
+  android:paddingBottom="11dp"
+  android:background="@drawable/widget_bg">
+
+  <!-- 封面：白色贴纸边 + 粉描边，圆角 17dp -->
+  <FrameLayout
+    android:id="@+id/widget_cover_wrap"
+    android:layout_width="56dp"
+    android:layout_height="56dp"
+    android:background="@drawable/widget_cover_bg"
+    android:padding="3dp">
+
+    <ImageView
+      android:id="@+id/widget_cover_placeholder"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:background="@drawable/widget_cover_bg"
+      android:scaleType="center"
+      android:src="@drawable/widget_ic_music"
+      android:contentDescription="封面占位" />
+
+    <ImageView
+      android:id="@+id/widget_cover"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:scaleType="centerCrop"
+      android:contentDescription="专辑封面" />
+  </FrameLayout>
+
+  <!-- 歌名 / 歌手 -->
+  <LinearLayout
+    android:id="@+id/widget_text_wrap"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:layout_marginLeft="11dp"
+    android:layout_marginRight="6dp"
+    android:orientation="vertical"
+    android:gravity="center_vertical">
+
+    <TextView
+      android:id="@+id/widget_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:text="Synpair"
+      android:textColor="#3A2E44"
+      android:textSize="15sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:id="@+id/widget_artist"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="3dp"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:text="点开继续听"
+      android:textColor="#8B8199"
+      android:textSize="11sp" />
+  </LinearLayout>
+
+  <!-- 控制：左 / 播放 / 右 -->
+  <LinearLayout
+    android:id="@+id/widget_btn_bar"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageView
+      android:id="@+id/widget_btn_left"
+      android:layout_width="32dp"
+      android:layout_height="32dp"
+      android:padding="8dp"
+      android:background="@drawable/widget_round_btn_bg"
+      android:src="@drawable/widget_ic_prev_dark"
+      android:contentDescription="左按钮" />
+
+    <FrameLayout
+      android:layout_width="42dp"
+      android:layout_height="42dp"
+      android:layout_marginLeft="8dp"
+      android:layout_marginRight="8dp">
+
+      <View
+        android:id="@+id/widget_play_bg"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:background="@drawable/widget_button_bg" />
+
+      <ImageView
+        android:id="@+id/widget_btn_play"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:padding="11dp"
+        android:src="@drawable/widget_ic_play"
+        android:contentDescription="播放" />
+
+      <ImageView
+        android:id="@+id/widget_btn_pause"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:padding="12dp"
+        android:src="@drawable/widget_ic_pause"
+        android:visibility="gone"
+        android:contentDescription="暂停" />
+    </FrameLayout>
+
+    <ImageView
+      android:id="@+id/widget_btn_right"
+      android:layout_width="32dp"
+      android:layout_height="32dp"
+      android:padding="8dp"
+      android:background="@drawable/widget_round_btn_bg"
+      android:src="@drawable/widget_ic_next_dark"
+      android:contentDescription="右按钮" />
+  </LinearLayout>
+</LinearLayout>

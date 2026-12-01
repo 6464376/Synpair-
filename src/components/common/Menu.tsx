@@ -3,6 +3,7 @@ import { StyleSheet, View, Animated, TouchableOpacity } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
 
 import Modal, { type ModalType } from './Modal'
+import { GlassFrost } from './GlassBlur'
 
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
@@ -136,11 +137,13 @@ const Menu = ({
       style={{
         ...styles.menu,
         ...menuStyle,
-        backgroundColor: theme.isDark ? 'rgba(40, 33, 44, 0.98)' : 'rgba(255, 250, 253, 0.98)',
+        // 半透明磨砂底：面板自己透出「毛玻璃」，背后内容不被全屏模糊
+        backgroundColor: theme.isDark ? 'rgba(42, 34, 48, 0.78)' : 'rgba(255, 250, 253, 0.76)',
         borderColor: c.glassBorderSoft,
       }}
       onStartShouldSetResponder={() => true}
     >
+      <GlassFrost />
       <Animated.ScrollView keyboardShouldPersistTaps={'always'}>
         {
           menus.map((menu, index) => (
@@ -216,7 +219,7 @@ const Component = <M extends Menus>({ menus, width, height, activeId, onHide, on
   }))
 
   return (
-    <Modal onHide={onHide} ref={modalRef}>
+    <Modal onHide={onHide} ref={modalRef} blur={false} bgColor="rgba(18, 14, 26, 0.24)">
       <Menu menus={menus} width={width} height={height} activeId={activeId} buttonPosition={position} menuSize={menuSize} onPress={onPress} onHide={hide} fontSize={fontSize} center={center} />
     </Modal>
   )

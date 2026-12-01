@@ -1,11 +1,13 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
+import { GlassFrost } from './GlassBlur'
 import { Icon } from '@/components/common/Icon'
 import { useKeyboard } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { useParallaxColors } from '@/theme/parallaxColors'
 import Text from './Text'
 import { useStatusbarHeight } from '@/store/common/hook'
 
@@ -16,9 +18,14 @@ const styles = createStyle({
     // alignItems: 'center',
   },
   modalView: {
-    elevation: 6,
     flexGrow: 0,
     flexShrink: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 22,
+    // 雾层绝对定位铺满，裁到面板圆角内
+    overflow: 'hidden',
   },
   header: {
     flex: 0,
@@ -71,6 +78,7 @@ export default forwardRef<PopupType, PopupProps>(({
   children,
 }: PopupProps, ref) => {
   const theme = useTheme()
+  const c = useParallaxColors()
   const { keyboardShown, keyboardHeight } = useKeyboard()
   const statusBarHeight = useStatusbarHeight()
 
@@ -169,9 +177,21 @@ export default forwardRef<PopupType, PopupProps>(({
   }, [position, statusBarHeight])
 
   return (
-    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor="rgba(50,50,50,.2)" ref={modalRef}>
+    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} blur={false} bgColor="rgba(50,50,50,.18)" ref={modalRef}>
       <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
-        <View style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'] }} onStartShouldSetResponder={() => true}>
+        <View
+          style={{
+            ...styles.modalView,
+            ...modalViewStyle,
+            // 半透明磨砂底：不再是纯白面板；elevation 必须去掉，
+            // 否则 Android 会把半透明底画成不透明白板
+            backgroundColor: theme.isDark ? 'rgba(34, 40, 58, 0.80)' : 'rgba(248, 250, 255, 0.78)',
+            borderColor: c.glassBorderSoft,
+            shadowColor: c.glassShadow,
+          }}
+          onStartShouldSetResponder={() => true}
+        >
+          <GlassFrost />
           <View style={styles.header}>
             <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
             {closeBtnComponent}

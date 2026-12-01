@@ -6,13 +6,15 @@ import {
   getPlayerLyric as getStoreLyric,
 } from '@/utils/data'
 import { langS2T, toNewMusicInfo, toOldMusicInfo } from '@/utils'
+import { getLrclibLyricInfoForMusic } from './lrclib'
 import { assertApiSupport } from '@/utils/tools'
 import settingState from '@/store/setting/state'
 import { requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
+import { recordCurrentSourceResult } from '../sourceHealth'
 import { getNextApiSource, switchApiSource } from '@/core/apiSource'
-import { log as writeLog } from '@/utils/log'
+import { log as writeLog, formatError } from '@/utils/log'
 
 
 const getOtherSourcePromises = new Map()
@@ -219,16 +221,22 @@ export const TRY_QUALITYS_LIST = ['flac24bit', 'flac', '320k'] as const
 type TryQualityType = typeof TRY_QUALITYS_LIST[number]
 export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.MusicInfoOnline): LX.Quality => {
   let type: LX.Quality = '128k'
-  if (TRY_QUALITYS_LIST.includes(highQuality as TryQualityType)) {
-    let list = global.lx.qualityList[musicInfo.source]
+  if (!TRY_QUALITYS_LIST.includes(highQuality as TryQualityType)) return type
 
-    let t = TRY_QUALITYS_LIST
-      .slice(TRY_QUALITYS_LIST.indexOf(highQuality as TryQualityType))
-      .find(q => musicInfo.meta._qualitys[q] && list?.includes(q))
+  // 这三处都可能缺失：
+  //  - qualityList 还没初始化（音源脚本刚切换 / 只提供取流的脚本不声明档位）
+  //  - 歌曲来自旧版本列表，meta._qualitys 没写过
+  // 以前直接下标读取，缺一个就抛 TypeError（Hermes: Cannot convert undefined value to object），
+  // 表现是「所有歌都播放失败、换源也没反应」，所以这里全部兜底。
+  const qualityList = global.lx.qualityList ?? {}
+  const list = qualityList[musicInfo.source]
+  const owned = musicInfo?.meta?._qualitys ?? {}
 
-    if (t) type = t
-  }
-  return type
+  const t = TRY_QUALITYS_LIST
+    .slice(TRY_QUALITYS_LIST.indexOf(highQuality as TryQualityType))
+    .find(q => owned[q] && (list ? list.includes(q) : true))
+
+  return t ?? type
 }
 
 export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggleSource, isRefresh, retryedSource = [] }: {
@@ -253,7 +261,9 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
     retryedSource.push(musicInfo.source)
     if (!assertApiSupport(musicInfo.source)) continue
     itemQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
-    if (!musicInfo.meta._qualitys[itemQuality]) continue
+    // 没有档位表（旧数据 / 只提供取流的脚本）就不要提前否掉，交给取流去试
+    const ownedQualitys = musicInfo?.meta?._qualitys
+    if (ownedQualitys && !ownedQualitys[itemQuality]) continue
 
     console.log('try toggle to: ', musicInfo.source, musicInfo.name, musicInfo.singer, musicInfo.interval)
     onToggleSource(musicInfo)
@@ -305,15 +315,20 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
 
   let reqPromise
   try {
-    reqPromise = musicSdk[musicInfo.source].getMusicUrl(toOldMusicInfo(musicInfo), targetQuality).promise
+    const mod = (musicSdk as any)[musicInfo.source]
+    if (!mod?.getMusicUrl) throw new Error(`音源模块缺少取流实现：${musicInfo.source}`)
+    reqPromise = mod.getMusicUrl(toOldMusicInfo(musicInfo), targetQuality).promise
   } catch (err: any) {
     reqPromise = Promise.reject(err)
   }
   return reqPromise.then(({ url, type }: { url: string, type: LX.Quality }) => {
+    // 取链成功记一笔，用于音源健康档案
+    recordCurrentSourceResult(true)
     return { musicInfo, url, quality: type, isFromCache: false }
   }).catch(async(err: any) => {
     console.log(err)
-    writeLog.sourceError(`取播放地址失败 ${musicInfo.source}「${musicInfo.name}」${err?.message ?? err}`)
+    writeLog.sourceError(`取播放地址失败 ${musicInfo.source}「${musicInfo.name}」\n${formatError(err)}`)
+    recordCurrentSourceResult(false, err)
     if (!allowToggleSource || err.message == requestMsg.tooManyRequests) throw err
 
     // 1. 先尝试换平台（同一首歌换到其他音乐平台）
@@ -463,7 +478,7 @@ export const getOnlineOtherSourceLyricInfo = async({ musicInfos, onToggleSource,
   let reqPromise
   try {
     // TODO: remove any type
-    reqPromise = (musicSdk[musicInfo.source].getLyric(toOldMusicInfo(musicInfo)) as any).promise
+    reqPromise = (musicSdk[musicInfo.source].getLyric(toOldMusicInfo(musicInfo))).promise
   } catch (err: any) {
     reqPromise = Promise.reject(err)
   }
@@ -498,7 +513,7 @@ export const handleGetOnlineLyricInfo = async({ musicInfo, onToggleSource, isRef
   let reqPromise
   try {
     // TODO: remove any type
-    reqPromise = (musicSdk[musicInfo.source].getLyric(toOldMusicInfo(musicInfo)) as any).promise
+    reqPromise = (musicSdk[musicInfo.source].getLyric(toOldMusicInfo(musicInfo))).promise
   } catch (err) {
     reqPromise = Promise.reject(err)
   }
@@ -510,7 +525,12 @@ export const handleGetOnlineLyricInfo = async({ musicInfo, onToggleSource, isRef
     } : Promise.reject(new Error('failed'))
   }).catch(async(err: any) => {
     console.log(err)
-    if (!allowToggleSource) throw err
+    if (!allowToggleSource) {
+      // 各音源失败后，最后从 LRCLIB 免费歌词库兜底
+      return getLrclibLyricInfoForMusic(musicInfo).then(lyricInfo => {
+        return { musicInfo, lyricInfo, isFromCache: false }
+      })
+    }
 
     onToggleSource()
     // eslint-disable-next-line @typescript-eslint/promise-function-async
@@ -525,6 +545,13 @@ export const handleGetOnlineLyricInfo = async({ musicInfo, onToggleSource, isRef
         })
       }
       throw err
+    }).catch(async(err2: any) => {
+      // 跨源匹配也失败，最后从 LRCLIB 免费歌词库兜底
+      return getLrclibLyricInfoForMusic(musicInfo).then(lyricInfo => {
+        return { musicInfo, lyricInfo, isFromCache: false }
+      }).catch(() => {
+        throw err2
+      })
     })
   })
 }

@@ -75,10 +75,9 @@ const registerPlaybackService = async() => {
         if (loved) uncollectMusic()
         else collectMusic()
         toast(loved ? '已取消收藏' : '已收藏')
-        log.event(`通知栏${loved ? '取消收藏' : '收藏'}：${music.name}`)
       }).catch(err => {
         toast('收藏失败，可以到 App 里再试一次')
-        log.error(`通知栏收藏失败：${err?.message ?? err}`)
+        log.featureError(`通知栏收藏失败：${err?.message ?? err}`)
       })
     } else if (action == 'desktopLyric') {
       const enable = !settingState.setting['desktopLyric.enable']
@@ -103,10 +102,9 @@ const registerPlaybackService = async() => {
       void toggleDesktopLyricLock(next).then(() => {
         updateSetting({ 'desktopLyric.isLock': next })
         toast(next ? '桌面歌词已锁定' : '桌面歌词已解锁')
-        log.player(`通知栏${next ? '锁定' : '解锁'}桌面歌词`)
       }).catch(err => {
         toast('操作失败，可以到 App 里再试一次')
-        log.playerError(`通知栏歌词锁定失败：${err?.message ?? err}`)
+        log.featureError(`通知栏歌词锁定失败：${err?.message ?? err}`)
       })
     }
   })

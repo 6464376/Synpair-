@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Animated, StyleSheet, View } from 'react-native'
 
 import MusicList, { type MusicListType } from './MusicList'
 import PageContent from '@/components/PageContent'
@@ -8,11 +9,27 @@ import { COMPONENT_IDS } from '@/config/constant'
 import { type ListInfoItem } from '@/store/songlist/state'
 import PlayerBar from '@/components/player/PlayerBar'
 import { ListInfoContext } from './state'
+import { useCollapseOnScroll } from '@/utils/useCollapseOnScroll'
+import { useHorizontalMode } from '@/utils/hooks'
+import { useStatusbarHeight } from '@/store/common/hook'
+import { useTheme } from '@/store/theme/hook'
+import { useParallaxColors } from '@/theme/parallaxColors'
+import { createStyle } from '@/utils/tools'
 
 
 export default ({ componentId, info }: { componentId: string, info: ListInfoItem }) => {
   const musicListRef = useRef<MusicListType>(null)
   const isUnmountedRef = useRef(false)
+  const isHorizontalMode = useHorizontalMode()
+  const statusBarHeight = useStatusbarHeight()
+  const theme = useTheme()
+  const c = useParallaxColors()
+
+  // 二级页面同样响应滚动收缩，避免「一级窗口有效、二级窗口失效」
+  const { collapse } = useCollapseOnScroll()
+  const translateY = collapse.interpolate({ inputRange: [0, 1], outputRange: [0, 120] })
+  const scale = collapse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.82] })
+  const opacity = collapse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1, 0.4] })
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.songlistDetail, componentId)
@@ -29,25 +46,75 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
   }, [])
 
 
-  return (
-    <PageContent>
-      <StatusBar />
+  // 横屏 / 平板：内容收进一块圆角玻璃面板，播放条用宽版停在面板底部，
+  // 避免电话版布局在宽屏上被横向拉满（封面巨大、列表稀疏、胶囊飘在中间）
+  const body = (
+    <>
       <ListInfoContext.Provider value={info}>
         <MusicList ref={musicListRef} componentId={componentId} />
       </ListInfoContext.Provider>
-      <PlayerBar />
+      <Animated.View
+        style={[
+          isHorizontalMode ? styles.hPlayerDock : null,
+          { transform: [{ translateY }, { scale }], opacity },
+        ]}
+        pointerEvents="box-none"
+      >
+        <PlayerBar wide={isHorizontalMode} />
+      </Animated.View>
+    </>
+  )
+
+  if (!isHorizontalMode) {
+    return (
+      <PageContent>
+        <StatusBar />
+        {body}
+      </PageContent>
+    )
+  }
+
+  return (
+    <PageContent>
+      <StatusBar />
+      <View style={[styles.hRoot, { paddingTop: statusBarHeight + 8 }]}>
+        <View
+          style={[
+            styles.hPanel,
+            {
+              backgroundColor: theme.isDark ? 'rgba(14, 20, 32, 0.52)' : 'rgba(250, 251, 255, 0.46)',
+              borderColor: theme.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255, 255, 255, 0.56)',
+              shadowColor: c.glassShadow,
+            },
+          ]}
+        >
+          {body}
+        </View>
+      </View>
     </PageContent>
   )
 }
 
-// const styles = createStyle({
-//   container: {
-//     width: '100%',
-//     flex: 1,
-//     flexDirection: 'row',
-//     borderTopWidth: BorderWidths.normal,
-//   },
-//   content: {
-//     flex: 1,
-//   },
-// })
+const styles = createStyle({
+  hRoot: {
+    flex: 1,
+    paddingLeft: 10,
+    paddingRight: 10,
+    paddingBottom: 10,
+  },
+  hPlayerDock: {
+    // 横屏：播放条也放在正常流里，列表不会被它压住
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    paddingBottom: 2,
+  },
+  hPanel: {
+    flex: 1,
+    borderRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+  },
+})

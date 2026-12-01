@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, StyleSheet, View } from 'react-native'
+import { Animated, Easing, StyleSheet, View, TouchableOpacity } from 'react-native'
 
 import Image from '@/components/common/Image'
 import { createStyle } from '@/utils/tools'
 import { useIsPlay, usePlayerMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { useParallaxColors } from '@/theme/parallaxColors'
 import { useWindowSize } from '@/utils/hooks'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { useNavigationComponentDidAppear } from '@/navigation'
 import { useStatusbarHeight } from '@/store/common/hook'
 import commonState from '@/store/common/state'
+import { togglePlay } from '@/core/player/player'
 import LyricPreview from './components/LyricPreview'
+import Spectrum from './components/Spectrum'
 
 /**
  * 唱片机封面（对齐参考图）
@@ -26,18 +29,48 @@ export default ({ componentId, onShowLyric }: { componentId: string, onShowLyric
   const { width: winWidth, height: winHeight } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
   const playStyle = useSettingValue('player.playStyle')
+  const isShowSpectrum = useSettingValue('playDetail.isShowSpectrum')
+  const isShowGlow = useSettingValue('playDetail.isShowAmbientGlow')
+  const c = useParallaxColors()
+
+  // 氛围光：封面背后一圈主题色柔光，播放时呼吸起伏，暂停时压暗
+  const glow = useRef(new Animated.Value(isPlay ? 0.32 : 0.18)).current
+  const glowAnimRef = useRef<Animated.CompositeAnimation | null>(null)
+  useEffect(() => {
+    glowAnimRef.current?.stop()
+    if (isPlay) {
+      const anim = Animated.loop(Animated.sequence([
+        Animated.timing(glow, { toValue: 0.5, duration: 2400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0.28, duration: 2400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ]))
+      anim.start()
+      glowAnimRef.current = anim
+    } else {
+      const anim = Animated.timing(glow, { toValue: 0.16, duration: 500, easing: Easing.out(Easing.quad), useNativeDriver: true })
+      anim.start()
+      glowAnimRef.current = anim
+    }
+    return () => { glowAnimRef.current?.stop() }
+  }, [isPlay, glow])
 
   // 进入播放页后才开始转，避免列表页预加载时白转
   const [animated, setAnimated] = useState(!!commonState.componentIds.playDetail)
   useNavigationComponentDidAppear(componentId, () => { setAnimated(true) })
 
-  // 唱片下方要让出三行歌词（88），下面控制区还要占约 268
+  // 唱片下方要让出歌词预览，下面控制区还要占约 240
+  // 歌词预览的高度跟着它自己的字号走（字号在「歌词位」面板里可调），
+  // 否则字号调大后会把唱片顶上去或者压到控制区
+  const previewFontSize = useSettingValue('playDetail.vertical.style.lyricPreviewFontSize') ?? 14
+  const previewHeight = Math.max(58, Math.round(previewFontSize * 4.4))
+
   const discSize = useMemo(() => {
-    const byWidth = winWidth * 0.72
-    const available = winHeight - statusBarHeight - 96 - 268 - 88
+    const byWidth = winWidth * 0.64
+    const available = winHeight - statusBarHeight - 76 - 240 - previewHeight - (isShowSpectrum ? 28 : 0)
     const byHeight = Math.max(150, available)
     return Math.max(150, Math.min(byWidth, byHeight))
-  }, [statusBarHeight, winHeight, winWidth])
+  }, [statusBarHeight, winHeight, winWidth, isShowSpectrum, previewHeight])
+
+  const glowSize = discSize * 1.32
 
   const labelSize = discSize * 0.34
 
@@ -123,27 +156,49 @@ export default ({ componentId, onShowLyric }: { componentId: string, onShowLyric
   if (playStyle != 'vinyl' && playStyle != 'dual') {
     return (
       <View style={styles.container}>
-        <View
-          style={{
-            borderRadius: playStyle == 'circle' ? discSize / 2 : 26,
-            shadowColor: '#1B1020',
-            shadowOffset: { width: 0, height: 18 },
-            shadowOpacity: 0.28,
-            shadowRadius: 26,
-            elevation: 12,
-            backgroundColor: '#2A2028',
-          }}
-        >
-          <Image
-            url={musicInfo.pic}
-            nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
+        <View style={{ width: glowSize, height: discSize, alignItems: 'center', justifyContent: 'center' }}>
+          {isShowGlow
+            ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    width: glowSize,
+                    height: glowSize,
+                    borderRadius: glowSize / 2,
+                    backgroundColor: c.accent,
+                    opacity: glow,
+                  }}
+                />
+              )
+            : null}
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={togglePlay}
+            accessibilityRole="button"
+            accessibilityLabel={isPlay ? '暂停' : '播放'}
             style={{
-              width: discSize,
-              height: discSize,
               borderRadius: playStyle == 'circle' ? discSize / 2 : 26,
+              shadowColor: '#1B1020',
+              shadowOffset: { width: 0, height: 18 },
+              shadowOpacity: 0.28,
+              shadowRadius: 26,
+              elevation: 12,
+              backgroundColor: '#2A2028',
             }}
-          />
+          >
+            <Image
+              url={musicInfo.pic}
+              nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
+              style={{
+                width: discSize,
+                height: discSize,
+                borderRadius: playStyle == 'circle' ? discSize / 2 : 26,
+              }}
+            />
+          </TouchableOpacity>
         </View>
+        {isShowSpectrum ? <Spectrum /> : null}
         <LyricPreview onPress={onShowLyric} />
       </View>
     )
@@ -151,7 +206,30 @@ export default ({ componentId, onShowLyric }: { componentId: string, onShowLyric
 
   return (
     <View style={styles.container}>
-      <View style={{ width: frame, height: frame, alignItems: 'center', justifyContent: 'center' }}>
+      <TouchableOpacity
+        activeOpacity={0.95}
+        onPress={togglePlay}
+        accessibilityRole="button"
+        accessibilityLabel={isPlay ? '暂停' : '播放'}
+        style={{ width: frame, height: frame, alignItems: 'center', justifyContent: 'center' }}
+      >
+        {isShowGlow
+          ? (
+              <Animated.View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  left: (frame - glowSize) / 2,
+                  top: (frame - glowSize) / 2,
+                  width: glowSize,
+                  height: glowSize,
+                  borderRadius: glowSize / 2,
+                  backgroundColor: c.accent,
+                  opacity: glow,
+                }}
+              />
+            )
+          : null}
         <Animated.View
           style={{
             width: discSize,
@@ -255,7 +333,8 @@ export default ({ componentId, onShowLyric }: { componentId: string, onShowLyric
             elevation: 7,
           }}
         />
-      </View>
+      </TouchableOpacity>
+      {isShowSpectrum ? <Spectrum /> : null}
       <LyricPreview onPress={onShowLyric} />
     </View>
   )
@@ -265,6 +344,7 @@ const styles = createStyle({
   container: {
     flexGrow: 1,
     flexShrink: 1,
+    // 垂直居中：让唱片机+歌词在可用空间里居中，上下均衡，不偏上也不偏下
     justifyContent: 'center',
     alignItems: 'center',
   },

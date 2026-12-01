@@ -7,6 +7,7 @@ import { Icon } from '@/components/common/Icon'
 import CheckBox from '@/components/common/CheckBox'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
+import { GlassFrost } from '@/components/common/GlassBlur'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
@@ -131,12 +132,13 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
   }, [active, shownTime, timeDetail.isPlayedStop])
 
   return (
-    <Modal ref={modalRef} bgColor="rgba(20, 30, 55, 0.42)">
+    <Modal ref={modalRef} blur={false} bgColor="rgba(20, 30, 55, 0.36)">
       <View style={styles.host} pointerEvents="box-none">
         <View
           style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft, maxHeight }]}
           onStartShouldSetResponder={() => true}
         >
+          <GlassFrost />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>

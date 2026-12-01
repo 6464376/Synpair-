@@ -24,6 +24,7 @@ const handleDisconnect = async() => {
 }
 
 const connectServer = async(host: string, authCode?: string) => {
+  log.info(`[连接] 开始连接 ${host}，authCode=${authCode ? '已提供' : '未提供（将用已保存的密钥）'}`)
   sendSyncStatus({
     status: false,
     message: SYNC_CODE.connecting,
@@ -31,6 +32,7 @@ const connectServer = async(host: string, authCode?: string) => {
   const id = connectId
   return handleConnect(host, authCode).catch(async err => {
     if (id != connectId) return
+    log.error(`[连接] 连接失败 ${host}：${err.message}`)
     sendSyncStatus({
       status: false,
       message: err.message,

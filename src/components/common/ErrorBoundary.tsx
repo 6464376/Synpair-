@@ -26,9 +26,8 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     const detail = `[${this.props.name ?? 'screen'}] ${error?.message ?? ''}\n${error?.stack ?? ''}\n${info?.componentStack ?? ''}`
-    console.log(detail)
     try {
-      log.error(detail)
+      log.uiError(detail)
     } catch {}
   }
 

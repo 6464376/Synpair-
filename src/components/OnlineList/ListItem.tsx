@@ -88,8 +88,10 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
           ) : null
         }
       </TouchableOpacity>
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-        <Icon name="dots-vertical" size={13} color={c.label3} />
+      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton} hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}>
+        <View style={[styles.moreIcon, { backgroundColor: c.fill }]}>
+          <Icon name="dots-vertical" size={15} color={c.label2} />
+        </View>
       </TouchableOpacity>
       <View style={[styles.divider, { backgroundColor: c.separator }]} />
     </View>
@@ -154,8 +156,15 @@ const styles = createStyle({
   },
   moreButton: {
     height: '80%',
-    paddingLeft: 14,
-    paddingRight: 14,
+    paddingLeft: 10,
+    paddingRight: 10,
+    justifyContent: 'center',
+  },
+  moreIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
     justifyContent: 'center',
   },
   divider: {

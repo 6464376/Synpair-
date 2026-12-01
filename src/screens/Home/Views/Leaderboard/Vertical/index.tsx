@@ -47,7 +47,7 @@ const BoardDetail = ({ id, name, source, onBack, onPlay }: {
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityLabel="返回榜单"
         >
-          <Icon name="back-2" size={15} color={c.accentText} />
+          <Icon name="chevron-left-2" size={15} color={c.accentText} />
         </TouchableOpacity>
         <Text size={17} color={c.label} style={styles.detailTitle} numberOfLines={1}>{name}</Text>
         <TouchableOpacity

@@ -73,8 +73,10 @@ export const getPicUrl = async({ musicInfo, listId, isRefresh, allowToggleSource
   if (musicInfo.meta.picUrl && !isRefresh) return musicInfo.meta.picUrl
   return handleGetOnlinePicUrl({ musicInfo, onToggleSource, isRefresh, allowToggleSource }).then(({ url, musicInfo: targetMusicInfo, isFromCache }) => {
     // picRequest = null
+    // 无论是否传了 listId 都回写内存中的 meta，这样首页"现在就听/推荐歌曲"
+    // 这类没有列表上下文的展示点也能复用解析结果，避免重复请求与空白封面。
+    musicInfo.meta.picUrl = url
     if (listId) {
-      musicInfo.meta.picUrl = url
       void updateListMusics([{ id: listId, musicInfo }])
     }
     // savePic({ musicInfo, url, listId })

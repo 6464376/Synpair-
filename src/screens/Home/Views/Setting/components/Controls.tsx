@@ -187,32 +187,15 @@ export const SliderRow = memo(({ label, value, min, max, step = 1, suffix = '', 
     if (!sliding) setLocal(value)
   }, [value, sliding])
 
-  // 滑杆拖起来容易「差一格」，两侧加减号按 step 单次微调，用于精准操控
-  const applyStep = (dir: 1 | -1) => {
-    const next = Math.min(max, Math.max(min, Math.round((value + dir * step) * 100) / 100))
-    if (next === value) return
-    setLocal(next)
-    onComplete(next)
-  }
-
   return (
     <View style={styles.sliderRow}>
       <View style={styles.sliderHead}>
         <Text size={14.5} color={c.label} style={styles.rowLabel}>{label}</Text>
-        <Text size={12.5} color={c.accentText} style={styles.sliderValue}>
+        <Text size={13} color={c.accentText} style={styles.sliderValue}>
           {`${Math.round(sliding ? local : value)}${suffix}`}
         </Text>
       </View>
       <View style={styles.sliderControlRow}>
-        <TouchableOpacity
-          style={[styles.stepBtn, { backgroundColor: c.fill }]}
-          activeOpacity={0.6}
-          onPress={() => { applyStep(-1) }}
-          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-          accessibilityLabel={`${label} 减少`}
-        >
-          <Text size={15} color={c.label2} style={styles.stepText}>−</Text>
-        </TouchableOpacity>
         <View style={styles.sliderFlex}>
           <Slider
             value={value}
@@ -227,15 +210,6 @@ export const SliderRow = memo(({ label, value, min, max, step = 1, suffix = '', 
             }}
           />
         </View>
-        <TouchableOpacity
-          style={[styles.stepBtn, { backgroundColor: c.fill }]}
-          activeOpacity={0.6}
-          onPress={() => { applyStep(1) }}
-          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-          accessibilityLabel={`${label} 增加`}
-        >
-          <Text size={15} color={c.label2} style={styles.stepText}>+</Text>
-        </TouchableOpacity>
       </View>
     </View>
   )

@@ -1,4 +1,4 @@
-import musicSdk from '@/utils/musicSdk'
+import musicSdk, { hasCapability } from '@/utils/musicSdk'
 
 // import { deduplicationList } from '@common/utils/renderer'
 
@@ -20,7 +20,7 @@ const state: InitState = {
 }
 
 for (const source of musicSdk.sources) {
-  if (!musicSdk[source.id as LX.OnlineSource]?.hotSearch) continue
+  if (!hasCapability(source.id, 'hotSearch')) continue
   state.sources.push(source.id as LX.OnlineSource)
   state.sourceList[source.id as LX.OnlineSource] = []
 }

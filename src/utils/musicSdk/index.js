@@ -5,6 +5,9 @@ import wy from './wy'
 import mg from './mg'
 // import bd from './bd'
 import xm from './xm'
+// 汽水音乐（qs）已从内置列表移除，但模块保留：
+// 用户脚本里如果声明了 qs 平台，仍需能落到对应的 SDK 实现上。
+import qs from './qs'
 import { supportQuality } from './api-source'
 import { versionChars } from './versionChars'
 
@@ -41,12 +44,25 @@ const sources = {
   tx,
   wy,
   mg,
+  qs,
   // bd,
   xm,
 }
 export default {
   ...sources,
   supportQuality,
+}
+
+/**
+ * 音源能力查询
+ *
+ * 有些音源只在部分功能上可用（例如汽水只有搜索/取流，没有榜单、歌单、热搜、评论）。
+ * 各 store 在把音源塞进页签列表前统一走这里判断，避免出现「页签能点、点开是空白」。
+ * 模块没有声明 caps 时一律视为支持，保持原有行为。
+ */
+export const hasCapability = (id, feature) => {
+  const mod = sources[id]
+  return mod && mod.caps ? mod.caps[feature] !== false : true
 }
 
 export const init = () => {

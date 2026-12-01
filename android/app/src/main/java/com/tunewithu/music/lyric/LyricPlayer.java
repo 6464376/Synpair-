@@ -205,7 +205,13 @@ public class LyricPlayer {
               seconds = timeArr[0];
               if (timeArr.length > 1) {
                 String msStr = timeArr[1];
-                if (!isMsTime) msStr = padEnd(msStr, 3, '0');
+                if (!isMsTime) {
+                  // 1.9.3 修复：把 .5 / .05 这种「秒的小数位」补成毫秒时，
+                  // 之前用 padEnd 会得到 500 / 050，后者只有 50ms，时间轴整体偏慢。
+                  // 正确做法是按位数补零：1 位 → "0x0"，2 位 → "xx0"。
+                  if (msStr.length() == 1) msStr = "0" + msStr;
+                  msStr = msStr + "0";
+                }
                 milliseconds = msStr;
               }
             }

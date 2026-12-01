@@ -1,9 +1,13 @@
 import { compareVer } from '@/utils'
 
-export default (setting: any): Partial<LX.AppSetting> => {
+/**
+ * 迁移 v1 之前的旧版配置（只会在从「旧存储结构」升级上来时跑一次）
+ *
+ * 对应官方 1.9.3 的拆分：这一步只做字段改名 / 结构搬家，不碰版本号。
+ */
+export const migrateOldSetting = (setting: any): Partial<LX.AppSetting> => {
   setting = { ...setting }
 
-  // 迁移 v1 之前的配置
   if (compareVer(setting.version as string, '2.0') < 0) {
     setting['player.startupAutoPlay'] = setting.startupAutoPlay
     setting['player.togglePlayMethod'] = setting.player?.togglePlayMethod
@@ -44,7 +48,27 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['sync.enable'] = setting.sync?.enable
     setting['theme.id'] = setting.themeId
   }
-  if (setting.version == '2.0') {
+
+  return setting
+}
+
+/**
+ * 按版本号逐级迁移已存储的配置（每次启动都会跑，靠「精确版本号」闸门保证每级只跑一次）
+ *
+ * 与官方 1.9.4 的做法对齐：用 `setting.version == 'x.y'` 精确判断，而不是 compareVer 阈值。
+ * updateSetting 每次都会把版本号写回 defaultSetting.version（本项目为 2.4），
+ * 所以每一级闸门只会命中一次，之后用户手动改开关不会再被重置。
+ *
+ * 本项目版本链：
+ *   2.3 → 2.4：音频卸载在部分设备上有问题（无声 / 卡住 / 切歌异常），
+ *              官方从 1.9.3 起默认禁用。升级时对「2.3 老配置」关一次，之后尊重用户自己打开。
+ *
+ * 注：多音源 apiSourceList 的迁移是「幂等」的（isArray 检查），不受版本闸门影响，每次跑最安全。
+ */
+export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
+  setting = { ...setting }
+
+  if (setting.version == '2.3') {
     if (setting['player.isEnableAudioOffload']) setting['player.isEnableAudioOffload'] = false
   }
 

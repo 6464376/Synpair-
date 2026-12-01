@@ -6,6 +6,8 @@ import { Icon } from '@/components/common/Icon'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { createStyle } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
+import { GlassFrost } from '@/components/common/GlassBlur'
 
 /** 预览用歌词（第一行是「正在唱」的那句） */
 const PREVIEW_LYRICS = [
@@ -33,6 +35,7 @@ export default memo(() => {
   const singleLine = useSettingValue('desktopLyric.isSingleLine')
   const maxLineNum = useSettingValue('desktopLyric.maxLineNum')
   const c = useParallaxColors()
+  const theme = useTheme()
 
   const base = Math.round(Math.min(20, Math.max(9, 13 * (Number(fontSize) || 180) / 180)))
   const alpha = Math.min(1, Math.max(0.25, (Number(opacity) || 100) / 100))
@@ -50,9 +53,14 @@ export default memo(() => {
 
   return (
     <View style={styles.wrap}>
-      <View style={[styles.stage, { height: stageHeight }]}>
-        {/* 模拟壁纸的一层暖色光晕，避免预览看起来像纯色块 */}
+      <View style={[styles.stage, { height: stageHeight }, {
+        // 预览背景改成和迷你控制栏 / Dock 同一套毛玻璃：底色 + 雾层 + 内描边
+        backgroundColor: theme.isDark ? 'rgba(26, 30, 44, 0.72)' : 'rgba(245, 248, 255, 0.70)',
+        borderColor: c.glassBorderSoft,
+      }]}>
+        {/* 壁纸光晕：压在玻璃下面，营造「透过磨砂看见背景」的感觉 */}
         <View style={styles.glow} pointerEvents="none" />
+        <GlassFrost />
 
         <View style={{ opacity: alpha }}>
           {PREVIEW_LYRICS.slice(0, count).map((line, index) => (
@@ -100,8 +108,7 @@ const styles = createStyle({
   },
   stage: {
     borderRadius: 16,
-    // 这里只是「模拟壁纸」的深色底，方便看清浅色歌词；真实悬浮窗已完全透明
-    backgroundColor: 'rgba(28, 38, 62, 0.88)',
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
     paddingVertical: 13,
     justifyContent: 'center',

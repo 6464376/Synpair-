@@ -16,10 +16,16 @@ const alignOf = (value: string | undefined): TextStyle['textAlign'] => {
   return 'center'
 }
 
-const justifyOf = (value: string | undefined) => {
-  if (value === 'top') return 'flex-start' as const
-  if (value === 'bottom') return 'flex-end' as const
-  return 'center' as const
+/**
+ * 「位置」换算成相对唱片机的位移
+ * 以前这里是 justifyContent: flex-start/center/flex-end，但外层是一个固定 58px 的盒子，
+ * 三行歌词本来就把它塞满了，所以怎么选都看不出区别 —— 这也是「调不了」的原因。
+ * 现在换成真实位移：靠上贴近唱片、靠下远离唱片，再叠加用户自己的上下偏移。
+ */
+const shiftOf = (value: string | undefined) => {
+  if (value === 'top') return -30
+  if (value === 'bottom') return 30
+  return 0
 }
 
 /**
@@ -33,7 +39,9 @@ export default memo(({ onPress }: { onPress: () => void }) => {
   const { line } = useLrcPlay()
   const fontSize = useSettingValue('playDetail.vertical.style.lyricPreviewFontSize') ?? 14
   const align = alignOf(useSettingValue('playDetail.vertical.style.lyricPreviewAlign') as Align)
-  const position = justifyOf(useSettingValue('playDetail.vertical.style.lyricPreviewPosition') as Position)
+  const shift = shiftOf(useSettingValue('playDetail.vertical.style.lyricPreviewPosition') as Position)
+  const offset = useSettingValue('playDetail.vertical.style.lyricPreviewOffset') ?? 0
+  const translateY = shift + offset
 
   const texts = useMemo(() => {
     if (!lines.length) return null
@@ -53,7 +61,7 @@ export default memo(({ onPress }: { onPress: () => void }) => {
 
   if (!texts) {
     return (
-      <TouchableOpacity style={[styles.wrap, { justifyContent: position }]} activeOpacity={0.7} onPress={onPress}>
+      <TouchableOpacity style={[styles.wrap, { transform: [{ translateY }] }]} activeOpacity={0.7} onPress={onPress}>
         <Text size={11.5} color={c.label3} style={textAlignStyle}>暂无歌词</Text>
         <View style={styles.hintRow}>
           <Icon name="lyric-on" size={11} color={c.label3} />
@@ -64,7 +72,7 @@ export default memo(({ onPress }: { onPress: () => void }) => {
   }
 
   return (
-    <TouchableOpacity style={[styles.wrap, { justifyContent: position }]} activeOpacity={0.75} onPress={onPress}>
+    <TouchableOpacity style={[styles.wrap, { transform: [{ translateY }] }]} activeOpacity={0.75} onPress={onPress}>
       <Text size={sideSize} color={c.label3} numberOfLines={1} style={[styles.side, textAlignStyle]}>
         {texts.prev || ' '}
       </Text>
@@ -83,11 +91,13 @@ export default memo(({ onPress }: { onPress: () => void }) => {
 
 const styles = createStyle({
   wrap: {
-    height: 88,
+    // 不定高：字号、翻译行、位置偏移都不会被这个盒子裁掉
+    minHeight: 54,
     alignItems: 'stretch',
+    justifyContent: 'center',
     paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 8,
+    paddingTop: 2,
+    paddingBottom: 2,
   },
   side: {
     opacity: 0.72,

@@ -6,6 +6,7 @@ import { Icon } from '@/components/common/Icon'
 import { pop } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import { usePlayerMusicInfo } from '@/store/player/hook'
+import { useParallaxColors } from '@/theme/parallaxColors'
 import Text from '@/components/common/Text'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
@@ -32,6 +33,7 @@ const Title = () => {
 
 export default memo(() => {
   const popupRef = useRef<SettingPopupType>(null)
+  const c = useParallaxColors()
 
   const back = () => {
     void pop(commonState.componentIds.playDetail!)
@@ -43,8 +45,8 @@ export default memo(() => {
   return (
     <View style={{ height: HEADER_HEIGHT }} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}>
       <View style={styles.container}>
-        <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
-          <Icon name="chevron-left" size={18} />
+        <TouchableOpacity onPress={back} activeOpacity={0.6} style={[styles.backBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Icon name="chevron-left-2" size={15} color={c.accentText} />
         </TouchableOpacity>
         <Title />
         <DesktopLyricBtn />
@@ -62,8 +64,19 @@ const styles = StyleSheet.create({
     flex: 0,
     // backgroundColor: '#ccc',
     flexDirection: 'row',
+    alignItems: 'center',
     // justifyContent: 'center',
     height: '100%',
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 14,
+    flexShrink: 0,
   },
   button: {
     justifyContent: 'center',

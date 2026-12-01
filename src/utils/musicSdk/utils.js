@@ -9,12 +9,20 @@ import { decodeName } from '../index'
 
 export const QUALITYS = ['flac24bit', 'flac', 'wav', 'ape', '320k', '192k', '128k']
 export const getMusicType = (info, type) => {
-  const list = global.lx.qualityList[info.source]
-  if (!list) return '128k'
+  const list = (global.lx.qualityList ?? {})[info.source]
+  const types = info?._types ?? {}
+  // 没有音源脚本声明档位时（例如内置的汽水音源），直接按歌曲自身带回来的档位选
+  if (!list) {
+    const range = QUALITYS.slice(QUALITYS.indexOf(type))
+    for (const item of range) {
+      if (types[item]) return item
+    }
+    return '128k'
+  }
   if (!list.includes(type)) type = list[list.length - 1]
   const rangeType = QUALITYS.slice(QUALITYS.indexOf(type))
   for (const type of rangeType) {
-    if (info._types[type]) return type
+    if (types[type]) return type
   }
   return '128k'
 }

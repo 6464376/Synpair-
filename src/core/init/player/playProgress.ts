@@ -4,7 +4,6 @@ import { setCurrentTime, getDuration, getPosition } from '@/plugins/player'
 import { formatPlayTime2 } from '@/utils/common'
 import { savePlayInfo } from '@/utils/data'
 import { throttleBackgroundTimer } from '@/utils/tools'
-import BackgroundTimer from 'react-native-background-timer'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 import { onScreenStateChange } from '@/utils/nativeModules/utils'
@@ -26,11 +25,29 @@ export default () => {
 
   let isScreenOn = true
 
+  // 前台进度轮询：用全局 setInterval 而非 react-native-background-timer。
+  // 后台时 JS 线程会被系统冻结，轮询自然暂停，通知栏进度由 track-player 原生维护。
+  // 之前依赖 background-timer 的 native 事件桥接，在部分 Android 设备上不触发，导致进度条「卡住不动」。
+  // 兜底：若 getPosition() 连续返回相同值，用本地时间差推进进度，保证进度条一定走动。
+  let lastPosition = 0
+  let lastPositionAt = 0
   const getCurrentTime = () => {
-    let id = playerState.musicInfo.id
+    const id = playerState.musicInfo.id
     void getPosition().then(position => {
-      if (!position || id != playerState.musicInfo.id) return
-      setNowPlayTime(position)
+      if (id != playerState.musicInfo.id) return
+      if (!position) return
+
+      const now = Date.now()
+      let resolved = position
+      // track-player 上报未推进时，用本地时间差补齐（只在持续播放时生效）
+      if (playerState.isPlay && position === lastPosition && lastPositionAt > 0) {
+        const delta = (now - lastPositionAt) / 1000
+        resolved = position + delta
+      }
+      lastPosition = position
+      lastPositionAt = now
+
+      setNowPlayTime(resolved)
       if (!playerState.isPlay) return
 
       if (settingState.setting['player.isSavePlayTime'] && !playerState.playMusicInfo.isTempPlay && isScreenOn) {
@@ -57,16 +74,17 @@ export default () => {
   }
 
   const clearUpdateTimeout = () => {
-    if (!updateTimeout) return
-    BackgroundTimer.clearInterval(updateTimeout)
+    if (updateTimeout == null) return
+    clearInterval(updateTimeout)
     updateTimeout = null
   }
   const startUpdateTimeout = () => {
     if (!isScreenOn) return
     clearUpdateTimeout()
-    updateTimeout = BackgroundTimer.setInterval(() => {
+    // 前台用全局 setInterval，每秒（按播放倍速）推进一次进度，确保进度条持续走动
+    updateTimeout = setInterval(() => {
       getCurrentTime()
-    }, 1000 / settingState.setting['player.playbackRate'])
+    }, Math.max(200, 1000 / (settingState.setting['player.playbackRate'] || 1))) as unknown as number
     getCurrentTime()
   }
 
@@ -75,6 +93,9 @@ export default () => {
     // console.log('setProgress', time, maxTime)
     setNowPlayTime(time)
     void setCurrentTime(time)
+    // 手动 seek 后重置本地兜底基准，避免沿用旧的 position 基准
+    lastPosition = time
+    lastPositionAt = Date.now()
 
     if (maxTime != null) setMaxplayTime(maxTime)
 
@@ -84,6 +105,9 @@ export default () => {
 
   const handlePlay = () => {
     void getMaxTime()
+    // 开始播放时重置本地兜底基准
+    lastPosition = 0
+    lastPositionAt = 0
     // prevProgressStatus = 'normal'
     // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
     startUpdateTimeout()

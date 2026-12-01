@@ -17,6 +17,33 @@ export const openFolder = async(path: string): Promise<boolean> => {
   }
 }
 
+/** 用系统默认播放器/文件管理器打开单个音频文件，返回是否成功拉起 */
+export const openFile = async(filePath: string): Promise<boolean> => {
+  try {
+    return await UtilsModule.openFile(filePath) as boolean
+  } catch {
+    return false
+  }
+}
+
+/** 打开系统「默认应用」设置页，方便把 Synpair 设为默认音乐播放器 */
+export const openDefaultMusicSettings = async(): Promise<boolean> => {
+  try {
+    return await UtilsModule.openDefaultMusicSettings() as boolean
+  } catch {
+    return false
+  }
+}
+
+/** 用 MediaStore 把文本可靠写入公共「下载」目录（Android 10+ 无需存储权限），返回真实路径 */
+export const saveTextToDownloads = async(fileName: string, content: string): Promise<string | null> => {
+  try {
+    return await UtilsModule.saveTextToDownloads(fileName, content) as string | null
+  } catch {
+    return null
+  }
+}
+
 
 export const screenkeepAwake = () => {
   if (global.lx.isScreenKeepAwake) return
@@ -106,6 +133,16 @@ export const onScreenStateChange = (handler: (state: 'ON' | 'OFF') => void): () 
   return () => {
     eventListener.remove()
   }
+}
+
+/** 监听音频输出设备变化（蓝牙 / 有线耳机插拔），用于自动重新适配音质 */
+export const onAudioDeviceChange = (handler: (action: 'added' | 'removed') => void): () => void => {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  const eventEmitter = new NativeEventEmitter(UtilsModule)
+  const eventListener = eventEmitter.addListener('audio-device-changed', event => {
+    handler(event.action as 'added' | 'removed')
+  })
+  return () => { eventListener.remove() }
 }
 
 export const getWindowSize = async(): Promise<{ width: number, height: number }> => {

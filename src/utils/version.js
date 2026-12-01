@@ -1,5 +1,4 @@
 import { httpGet } from '@/utils/request'
-import { author, name } from '../../package.json'
 import { downloadFile, stopDownload, temporaryDirectoryPath } from '@/utils/fs'
 import { getSupportedAbis, installApk } from '@/utils/nativeModules/utils'
 import { APP_PROVIDER_NAME } from '@/config/constant'
@@ -12,65 +11,46 @@ const abis = [
   'universal',
 ]
 
-const address = [
-  [`https://raw.githubusercontent.com/${author.name}/${name}/master/publish/version.json`, 'direct'],
-  ['https://registry.npmjs.org/lx-music-mobile-version-info/latest', 'npm'],
-  [`https://cdn.jsdelivr.net/gh/${author.name}/${name}/publish/version.json`, 'direct'],
-  [`https://fastly.jsdelivr.net/gh/${author.name}/${name}/publish/version.json`, 'direct'],
-  [`https://gcore.jsdelivr.net/gh/${author.name}/${name}/publish/version.json`, 'direct'],
-  ['https://registry.npmmirror.com/lx-music-mobile-version-info/latest', 'npm'],
-  ['https://gitee.com/lyswhut/lx-music-mobile-versions/raw/master/version.json', 'direct'],
-  ['http://cdn.stsky.cn/lx-music/mobile/version.json', 'direct'],
-]
+/**
+ * 更新源：Synpair 自己的 GitHub Releases
+ *
+ * 旧版把「洛雪音乐」官方版本检查整段删掉了，导致装了就再也收不到更新。
+ * 这里改成读本仓库最新 release：
+ *  - 版本号取 tag_name（v1.7.2 → 1.7.2）
+ *  - 更新说明取 release body
+ *  - 安装包按当前设备的 ABI 在 assets 里挑，找不到再退回 universal
+ */
+const REPO = '6464376/Synpair-'
+const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`
 
+let cachedAssets = []
 
-const request = async(url, retryNum = 0) => {
+const request = async(url, retryNum = 0, options = {}) => {
   return new Promise((resolve, reject) => {
     httpGet(url, {
       timeout: 10000,
+      headers: { Accept: 'application/vnd.github+json', ...(options.headers ?? {}) },
     }, (err, resp, body) => {
       if (err || resp.statusCode != 200) {
         ++retryNum >= 3
           ? reject(err || new Error(resp.statusMessage || resp.statusCode))
-          : request(url, retryNum).then(resolve).catch(reject)
+          : request(url, retryNum, options).then(resolve).catch(reject)
       } else resolve(body)
     })
   })
 }
 
-const getDirectInfo = async(url) => {
-  return request(url).then(info => {
-    if (info.version == null) throw new Error('failed')
-    return info
-  })
-}
-
-const getNpmPkgInfo = async(url) => {
-  return request(url).then(json => {
-    if (!json.versionInfo) throw new Error('failed')
-    const info = JSON.parse(json.versionInfo)
-    if (info.version == null) throw new Error('failed')
-    return info
-  })
-}
-
-export const getVersionInfo = async(index = 0) => {
-  const [url, source] = address[index]
-  let promise
-  switch (source) {
-    case 'direct':
-      promise = getDirectInfo(url)
-      break
-    case 'npm':
-      promise = getNpmPkgInfo(url)
-      break
+export const getVersionInfo = async() => {
+  const release = await request(RELEASE_API)
+  const version = String(release.tag_name ?? release.name ?? '').replace(/^v/i, '').trim()
+  if (!version) throw new Error('failed')
+  cachedAssets = Array.isArray(release.assets) ? release.assets : []
+  return {
+    version,
+    desc: String(release.body ?? ''),
+    history: [],
+    publishedAt: release.published_at,
   }
-
-  return promise.catch(async(err) => {
-    index++
-    if (index >= address.length) throw err
-    return getVersionInfo(index)
-  })
 }
 
 const getTargetAbi = async() => {
@@ -86,8 +66,13 @@ let apkSavePath
 
 export const downloadNewVersion = async(version, onDownload = noop) => {
   const abi = await getTargetAbi()
-  const url = `https://github.com/${author.name}/${name}/releases/download/v${version}/${name}-v${version}-${abi}.apk`
-  let savePath = temporaryDirectoryPath + '/lx-music-mobile.apk'
+  // 优先用 release 里实际存在的 asset，否则按约定拼一个地址兜底
+  const asset = cachedAssets.find(item => String(item.name).includes(`-${abi}.apk`))
+    ?? cachedAssets.find(item => String(item.name).includes('universal.apk'))
+    ?? cachedAssets[0]
+  const url = asset?.browser_download_url
+    ?? `https://github.com/${REPO}/releases/download/v${version}/Synpair-v${version}-${abi}.apk`
+  const savePath = temporaryDirectoryPath + '/Synpair.apk'
 
   if (downloadJobId) stopDownload(downloadJobId)
 

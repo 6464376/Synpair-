@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
 
 import { Icon } from '@/components/common/Icon'
 import { pop } from '@/navigation'
@@ -7,6 +7,7 @@ import { pop } from '@/navigation'
 import StatusBar from '@/components/common/StatusBar'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
+import { useParallaxColors } from '@/theme/parallaxColors'
 import Text from '@/components/common/Text'
 import { HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -19,6 +20,7 @@ export default memo(({ musicInfo }: {
   musicInfo: LX.Music.MusicInfo
 }) => {
   const t = useI18n()
+  const c = useParallaxColors()
   const statusBarHeight = useStatusbarHeight()
 
   const back = () => {
@@ -29,13 +31,11 @@ export default memo(({ musicInfo }: {
     <View style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}>
       <StatusBar />
       <View style={{ ...styles.container }}>
-        <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
-          <Icon name="chevron-left" size={18} />
+        <TouchableOpacity onPress={back} activeOpacity={0.6} style={[styles.backBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Icon name="chevron-left-2" size={15} color={c.accentText} />
         </TouchableOpacity>
         <Text numberOfLines={1} size={16} style={styles.title}>{t('comment_title', { name: musicInfo.name, singer: musicInfo.singer })}</Text>
-        {/* <TouchableOpacity onPress={back} style={{ ...styles.button }}>
-          <Icon name="available_updates" style={{ color: theme.normal }} size={24} />
-        </TouchableOpacity> */}
+        <View style={{ width: 34, marginRight: 14 }} />
       </View>
     </View>
   )
@@ -47,8 +47,18 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     height: '100%',
-    paddingRight: 40,
+    paddingRight: 0,
     // backgroundColor: 'rgba(255, 255, 255, 0.5)',
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 14,
+    flexShrink: 0,
   },
   button: {
     // paddingLeft: 10,

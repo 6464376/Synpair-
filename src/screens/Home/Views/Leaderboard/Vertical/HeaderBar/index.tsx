@@ -24,6 +24,7 @@ const SOURCE_DOT: Record<string, string> = {
   tx: '#8B7BF0',
   wy: '#35B7A8',
   mg: '#F0A23C',
+  qs: '#2BC9C0',
   all: '#5A84E7',
   local: '#9AA0AE',
 }

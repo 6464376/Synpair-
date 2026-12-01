@@ -19,4 +19,7 @@
   <!-- <external-path name="some_external_path" path="put-your-specific-external-path-here" />  -->
   <!-- <external-files-path name="external-files" path="/data/user/0/com.example/cache" />  -->
   <!-- <external-media-path name="external-media" path="put-your-path-to-media-here" />  -->
+
+  <!-- 下载的音频文件目录：让「已下载歌曲」里能通过 FileProvider 授权给系统播放器/文件管理器打开单个文件 -->
+  <external-path name="download_music" path="Download/Synpair/music" />
 </paths>

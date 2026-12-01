@@ -63,7 +63,8 @@ export default memo(({
         ...styles.header,
         height: scaleSizeH(50) + statusBarHeight,
         paddingTop: statusBarHeight,
-        backgroundColor: theme['c-content-background'],
+        // 父容器已经是磨砂玻璃底，这里保持透明，避免出现一块纯白顶栏
+        backgroundColor: 'transparent',
       }} onStartShouldSetResponder={() => true}>
         <View style={styles.titleContent}>
           <Text color={theme['c-primary-font']} numberOfLines={1}>{title}</Text>

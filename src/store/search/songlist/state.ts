@@ -1,4 +1,4 @@
-import music from '@/utils/musicSdk'
+import music, { hasCapability } from '@/utils/musicSdk'
 
 
 // import { deduplicationList } from '@common/utils/renderer'
@@ -43,7 +43,7 @@ const state: InitState = {
 
 export const maxPages: Partial<Record<LX.OnlineSource, number>> = {}
 for (const source of music.sources) {
-  if (!music[source.id as LX.OnlineSource]?.songList?.search) continue
+  if (!hasCapability(source.id, 'songlist')) continue
   state.sources.push(source.id as LX.OnlineSource)
   state.listInfos[source.id as LX.OnlineSource] = {
     page: 1,

@@ -4,9 +4,14 @@ import { useIsPlay } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { createStyle } from '@/utils/tools'
-import { useHorizontalMode } from '@/utils/hooks'
 
-const BTN_SIZE = 24
+/**
+ * 播放条控制按钮（iOS 液态玻璃风格）：
+ *  上一首 / 播放(暂停) / 下一首，三个黑色实心图标，始终显示。
+ *  黑色实心 = 用固定 #1B2230（深色主题下用白），不再跟随主题强调色。
+ */
+
+const BTN_SIZE = 22
 const handlePlayPrev = () => {
   void playPrev()
 }
@@ -16,20 +21,18 @@ const handlePlayNext = () => {
 
 const PlayPrevBtn = () => {
   const theme = useTheme()
-
   return (
     <TouchableOpacity style={styles.cotrolBtn} activeOpacity={0.5} onPress={handlePlayPrev}>
-      <Icon name='prevMusic' color={theme['c-button-font']} size={BTN_SIZE} />
+      <Icon name="prevMusic" color={theme.isDark ? '#FFFFFF' : '#1B2230'} size={BTN_SIZE} />
     </TouchableOpacity>
   )
 }
 
 const PlayNextBtn = () => {
   const theme = useTheme()
-
   return (
     <TouchableOpacity style={styles.cotrolBtn} activeOpacity={0.5} onPress={handlePlayNext}>
-      <Icon name='nextMusic' color={theme['c-button-font']} size={BTN_SIZE} />
+      <Icon name="nextMusic" color={theme.isDark ? '#FFFFFF' : '#1B2230'} size={BTN_SIZE} />
     </TouchableOpacity>
   )
 }
@@ -37,26 +40,17 @@ const PlayNextBtn = () => {
 const TogglePlayBtn = () => {
   const isPlay = useIsPlay()
   const theme = useTheme()
-
   return (
     <TouchableOpacity style={styles.cotrolBtn} activeOpacity={0.5} onPress={togglePlay}>
-      <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-button-font']} size={BTN_SIZE} />
+      <Icon name={isPlay ? 'pause' : 'play'} color={theme.isDark ? '#FFFFFF' : '#1B2230'} size={BTN_SIZE + 2} />
     </TouchableOpacity>
   )
 }
 
 export default () => {
-  const isHorizontalMode = useHorizontalMode()
   return (
     <>
-      {/* <TouchableOpacity activeOpacity={0.5} onPress={toggleNextPlayMode}>
-        <Text style={{ ...styles.cotrolBtn }}>
-          <Icon name={playModeIcon} style={{ color: theme.secondary10 }} size={18} />
-        </Text>
-      </TouchableOpacity>
-    */}
-      {/* {btnPrev} */}
-      { isHorizontalMode ? <PlayPrevBtn /> : null }
+      <PlayPrevBtn />
       <TogglePlayBtn />
       <PlayNextBtn />
     </>
@@ -66,13 +60,9 @@ export default () => {
 
 const styles = createStyle({
   cotrolBtn: {
-    width: 46,
-    height: 46,
+    width: 40,
+    height: 44,
     justifyContent: 'center',
     alignItems: 'center',
-
-    // backgroundColor: '#ccc',
-    shadowOpacity: 1,
-    textShadowRadius: 1,
   },
 })

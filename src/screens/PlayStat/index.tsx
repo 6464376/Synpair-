@@ -1,9 +1,12 @@
-import { memo, useEffect, useMemo, useState } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Image, ScrollView, TouchableOpacity, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
+import PageContent from '@/components/PageContent'
 import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
+import ReportSheet, { type ReportSheetType } from './ReportSheet'
 import { createStyle, confirmDialog, clipboardWriteText, toast } from '@/utils/tools'
 import { pop } from '@/navigation'
 import { setComponentId } from '@/core/common'
@@ -19,7 +22,7 @@ import {
 } from '@/store/playStat/action'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
-import { log } from '@/utils/log'
+import { useParallaxColors } from '@/theme/parallaxColors'
 
 const RANGE_LABEL: Record<LX.PlayStat.RangeKey, string> = {
   day: '今天',
@@ -62,35 +65,22 @@ interface Palette {
   tabOn: string
 }
 
-const makePalette = (isDark: boolean): Palette => isDark ? {
-  pageBg: '#141821',
-  cardBg: 'rgba(255, 255, 255, 0.09)',
-  cardBorder: 'rgba(255, 255, 255, 0.16)',
-  chipBg: 'rgba(255, 255, 255, 0.09)',
-  chipOn: 'rgba(143, 175, 255, 0.34)',
-  accent: '#8FAFFF',
-  accentText: '#B9CDFF',
-  text: '#F4F6FF',
-  label: 'rgba(235, 235, 245, 0.55)',
-  faint: 'rgba(235, 235, 245, 0.30)',
-  ghostBar: 'rgba(255, 255, 255, 0.13)',
-  tabTrack: 'rgba(255, 255, 255, 0.06)',
-  tabOn: 'rgba(143, 175, 255, 0.34)',
-} : {
-  pageBg: '#EAF0FB',
-  cardBg: 'rgba(255, 255, 255, 0.66)',
-  cardBorder: 'rgba(255, 255, 255, 0.95)',
-  chipBg: 'rgba(255, 255, 255, 0.62)',
-  chipOn: '#DCE4FA',
-  accent: '#5A84E7',
-  accentText: '#3E62B8',
-  text: '#222A3D',
-  label: 'rgba(50, 64, 96, 0.58)',
-  faint: 'rgba(50, 64, 96, 0.36)',
-  ghostBar: 'rgba(90, 110, 160, 0.17)',
-  tabTrack: 'rgba(120, 140, 190, 0.18)',
-  tabOn: '#FFFFFF',
-}
+/** 颜色统一取自主界面的 useParallaxColors，保证听歌统计和主界面风格一致 */
+const makePalette = (c: ReturnType<typeof useParallaxColors>, isDark: boolean): Palette => ({
+  pageBg: 'transparent',
+  cardBg: c.glassCard,
+  cardBorder: c.glassBorderSoft,
+  chipBg: c.fill,
+  chipOn: c.accentSoft,
+  accent: c.accent,
+  accentText: c.accentText,
+  text: c.label,
+  label: c.label2,
+  faint: c.label3,
+  ghostBar: isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(90, 110, 160, 0.17)',
+  tabTrack: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(120, 140, 190, 0.18)',
+  tabOn: isDark ? 'rgba(143, 175, 255, 0.34)' : '#FFFFFF',
+})
 
 /** 顶部三张数字卡 */
 const StatCard = memo(({ value, unit, label, p }: {
@@ -174,7 +164,7 @@ const HourChart = memo(({ hours, p }: { hours: number[], p: Palette }) => {
 })
 
 /** 排行行：序号 + 圆形首字 + 名称 + 副标题 + 进度条 + 次数 */
-const RankRow = memo(({ rank, title, subtitle, count, max, p, rankColor }: {
+const RankRow = memo(({ rank, title, subtitle, count, max, p, rankColor, pic }: {
   rank: number | string
   title: string
   subtitle?: string
@@ -182,14 +172,20 @@ const RankRow = memo(({ rank, title, subtitle, count, max, p, rankColor }: {
   max: number
   p: Palette
   rankColor?: string
+  /** 封面地址：有图就显示封面，没有才退回首字 */
+  pic?: string | null
 }) => {
   const pct = Math.max(5, Math.round((count / Math.max(1, max)) * 100))
   return (
     <View style={styles.rankRow}>
       <Text style={[styles.rankNo, { color: rankColor ?? p.faint }]} numberOfLines={1}>{rank}</Text>
-      <View style={[styles.rankArt, { backgroundColor: p.chipOn }]}>
-        <Text style={[styles.rankArtText, { color: p.accentText }]} numberOfLines={1}>{title.slice(0, 1)}</Text>
-      </View>
+      {pic
+        ? <Image source={{ uri: pic }} style={[styles.rankArt, { backgroundColor: p.chipOn }]} />
+        : (
+            <View style={[styles.rankArt, { backgroundColor: p.chipOn }]}>
+              <Text style={[styles.rankArtText, { color: p.accentText }]} numberOfLines={1}>{title.slice(0, 1)}</Text>
+            </View>
+          )}
       <View style={styles.rankInfo}>
         <Text style={[styles.rankTitle, { color: p.text }]} numberOfLines={1}>{title}</Text>
         {subtitle ? <Text style={[styles.rankSubtitle, { color: p.faint }]} numberOfLines={1}>{subtitle}</Text> : null}
@@ -210,7 +206,10 @@ const EmptyHint = memo(({ text, p }: { text: string, p: Palette }) => (
 
 export default memo(({ componentId }: { componentId: string }) => {
   const theme = useTheme()
-  const p = useMemo(() => makePalette(theme.isDark), [theme.isDark])
+  const c = useParallaxColors()
+  const p = useMemo(() => makePalette(c, theme.isDark), [c, theme.isDark])
+  const enhancedReport = useSettingValue('playStat.enhancedReport')
+  const reportRef = useRef<ReportSheetType>(null)
   const statusBarHeight = useStatusbarHeight()
   const version = usePlayStatVersion()
   const [range, setRange] = useState<LX.PlayStat.RangeKey>('week')
@@ -218,7 +217,6 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.playStat, componentId)
-    log.ui('打开听歌统计')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -229,12 +227,14 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   // 歌手维度直接从这段时间听过的歌里聚合，避免历史数据没写 artists 时永远空白
   const artists = useMemo(() => {
-    const map = new Map<string, { name: string, count: number }>()
+    const map = new Map<string, { name: string, count: number, pic: string | null }>()
     songs.forEach(song => {
       const name = (song.singer || '未知歌手').split(/[、,，/&]/)[0].trim() || '未知歌手'
       const item = map.get(name)
-      if (item) item.count += song.count
-      else map.set(name, { name, count: song.count })
+      if (item) {
+        item.count += song.count
+        if (!item.pic && song.pic) item.pic = song.pic
+      } else map.set(name, { name, count: song.count, pic: song.pic })
     })
     return [...map.values()].sort((a, b) => b.count - a.count).slice(0, 30)
   }, [songs])
@@ -267,10 +267,8 @@ export default memo(({ componentId }: { componentId: string }) => {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: p.pageBg, paddingTop: statusBarHeight }]}>
-      {/* 背景光斑：让半透明卡片真的“透”出东西，而不是贴在纯色板上 */}
-      <View pointerEvents="none" style={[styles.blob, styles.blobTop]} />
-      <View pointerEvents="none" style={[styles.blob, styles.blobBottom]} />
+    <PageContent>
+      <View style={[styles.container, { paddingTop: statusBarHeight }]}>
 
       {/* 导航栏 */}
       <View style={styles.navBar}>
@@ -278,6 +276,13 @@ export default memo(({ componentId }: { componentId: string }) => {
           <Icon name="chevron-left-2" size={18} color={p.text} />
         </TouchableOpacity>
         <Text style={[styles.navTitle, { color: p.text }]} numberOfLines={1}>听歌统计</Text>
+        {enhancedReport
+          ? (
+              <TouchableOpacity style={[styles.navBtn, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]} onPress={() => { reportRef.current?.setVisible(true) }} activeOpacity={0.6}>
+                <Icon name="leaderboard" size={16} color={p.text} />
+              </TouchableOpacity>
+            )
+          : null}
         <TouchableOpacity style={[styles.navBtn, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]} onPress={handleShare} activeOpacity={0.6}>
           <Icon name="share" size={16} color={p.label} />
         </TouchableOpacity>
@@ -355,6 +360,7 @@ export default memo(({ componentId }: { componentId: string }) => {
                           count={s.count}
                           max={maxSongCount}
                           p={p}
+                          pic={s.pic}
                           rankColor={i === 0 ? '#E9A23B' : undefined}
                         />
                       ))
@@ -381,6 +387,7 @@ export default memo(({ componentId }: { componentId: string }) => {
                         count={a.count}
                         max={maxArtistCount}
                         p={p}
+                        pic={a.pic}
                         rankColor={i === 0 ? '#E9A23B' : undefined}
                       />
                     ))
@@ -402,6 +409,7 @@ export default memo(({ componentId }: { componentId: string }) => {
                         count={s.count}
                         max={maxSongCount}
                         p={p}
+                        pic={s.pic}
                         rankColor={i === 0 ? '#E9A23B' : undefined}
                       />
                     ))
@@ -447,29 +455,16 @@ export default memo(({ componentId }: { componentId: string }) => {
           <Text style={[styles.clearText, { color: p.faint }]}>清空统计数据</Text>
         </TouchableOpacity>
       </ScrollView>
-    </View>
+
+      <ReportSheet ref={reportRef} range={range} palette={p} />
+      </View>
+    </PageContent>
   )
 })
 
 const styles = createStyle({
   container: {
     flex: 1,
-  },
-  blob: {
-    position: 'absolute',
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-  },
-  blobTop: {
-    top: -90,
-    left: -70,
-    backgroundColor: 'rgba(90, 132, 231, 0.18)',
-  },
-  blobBottom: {
-    bottom: 30,
-    right: -90,
-    backgroundColor: 'rgba(69, 184, 166, 0.16)',
   },
   navBar: {
     flexDirection: 'row',
@@ -534,7 +529,8 @@ const styles = createStyle({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.10,
     shadowRadius: 14,
-    elevation: 3,
+    // Android 上 elevation + 半透明 backgroundColor 会把内容区渲染成不透明白矩形，
+    // 这里只用 border/阴影色板，不用 elevation。
   },
   statValueRow: {
     flexDirection: 'row',
@@ -589,7 +585,6 @@ const styles = createStyle({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.10,
     shadowRadius: 14,
-    elevation: 3,
   },
   chartArea: {
     flexDirection: 'row',
@@ -667,7 +662,6 @@ const styles = createStyle({
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.08,
     shadowRadius: 12,
-    elevation: 2,
   },
   rankRow: {
     flexDirection: 'row',

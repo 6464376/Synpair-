@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -15,6 +15,10 @@ import {
   clearDownloadRecords,
   type DownloadRecord,
 } from '@/core/downloadRecords'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
+import { openFolder, openFile } from '@/utils/nativeModules/utils'
+import { DOWNLOAD_DIR } from '@/core/downloadMusic'
 
 /** 已下载歌曲：软件内可见的下载清单 */
 const formatBytes = (bytes: number) => {
@@ -28,7 +32,7 @@ const formatDate = (ts: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-const RecordRow = ({ item, onRemove }: { item: DownloadRecord, onRemove: (item: DownloadRecord) => void }) => {
+const RecordRow = ({ item, onRemove, onOpenFile }: { item: DownloadRecord, onRemove: (item: DownloadRecord) => void, onOpenFile: (item: DownloadRecord) => void }) => {
   const c = useParallaxColors()
   return (
     <View style={styles.row}>
@@ -41,6 +45,15 @@ const RecordRow = ({ item, onRemove }: { item: DownloadRecord, onRemove: (item: 
         </Text>
         <Text size={9.5} color={c.label3} numberOfLines={1} style={styles.fileName}>{item.fileName}</Text>
       </View>
+      <TouchableOpacity
+        style={[styles.openBtn, { backgroundColor: c.accentSoft, borderColor: c.accent }]}
+        activeOpacity={0.6}
+        onPress={() => { onOpenFile(item) }}
+        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+        accessibilityLabel={`打开 ${item.name} 的文件`}
+      >
+        <Icon name="play-outline" size={13} color={c.accentText} />
+      </TouchableOpacity>
       <TouchableOpacity
         style={[styles.removeBtn, { backgroundColor: c.fill }]}
         activeOpacity={0.6}
@@ -56,6 +69,7 @@ const RecordRow = ({ item, onRemove }: { item: DownloadRecord, onRemove: (item: 
 
 export default ({ onBack }: { onBack: () => void }) => {
   const c = useParallaxColors()
+  const bottomScrollPadding = useBottomScrollPadding()
   const [records, setRecords] = useState<DownloadRecord[]>(getDownloadRecords)
 
   useEffect(() => subscribeDownloadRecords(() => { setRecords([...getDownloadRecords()]) }), [])
@@ -98,6 +112,20 @@ export default ({ onBack }: { onBack: () => void }) => {
     })
   }, [records.length])
 
+  // 直接用系统文件管理器打开下载目录，方便用户找到歌曲文件
+  const handleOpenDir = useCallback(() => {
+    void openFolder(DOWNLOAD_DIR).then(ok => {
+      if (!ok) toast('无法打开文件管理器')
+    })
+  }, [])
+
+  // 用系统默认播放器/文件管理器打开单个下载的音频文件
+  const handleOpenFile = useCallback((item: DownloadRecord) => {
+    void openFile(item.path).then(ok => {
+      if (!ok) toast('无法打开这个文件，可能已被移动或删除')
+    })
+  }, [])
+
   return (
     <View style={styles.container}>
       <View style={styles.head}>
@@ -107,12 +135,25 @@ export default ({ onBack }: { onBack: () => void }) => {
           onPress={onBack}
           accessibilityLabel="返回资料库"
         >
-          <Icon name="back-2" size={15} color={c.accentText} />
+          <Icon name="chevron-left-2" size={15} color={c.accentText} />
         </TouchableOpacity>
         <View style={styles.headText}>
           <Text size={18} color={c.label} style={styles.title}>已下载歌曲</Text>
           <Text size={11} color={c.label3}>{`共 ${records.length} 首 · 保存于 Download/Synpair/music`}</Text>
         </View>
+        {records.length
+          ? (
+              <TouchableOpacity
+                style={[styles.dirBtn, { backgroundColor: c.accentSoft, borderColor: c.accent }]}
+                activeOpacity={0.7}
+                onPress={handleOpenDir}
+                accessibilityLabel="打开下载文件夹"
+              >
+                <Icon name="add_folder" size={13} color={c.accentText} />
+                <Text size={11.5} color={c.accentText} style={styles.dirBtnText}>文件</Text>
+              </TouchableOpacity>
+            )
+          : null}
         {records.length
           ? (
               <TouchableOpacity
@@ -127,14 +168,19 @@ export default ({ onBack }: { onBack: () => void }) => {
           : <View style={styles.roundBtn} />}
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: bottomScrollPadding }]}
+        showsVerticalScrollIndicator={false}
+        onScroll={({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => { reportScroll(nativeEvent.contentOffset.y) }}
+        scrollEventThrottle={16}
+      >
         {records.length
           ? (
               <GlassCard>
                 {records.map((item, index) => (
                   <View key={item.id}>
                     {index > 0 ? <View style={[styles.divider, { backgroundColor: c.separator }]} /> : null}
-                    <RecordRow item={item} onRemove={handleRemove} />
+                    <RecordRow item={item} onRemove={handleRemove} onOpenFile={handleOpenFile} />
                   </View>
                 ))}
               </GlassCard>
@@ -181,6 +227,18 @@ const styles = createStyle({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  dirBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  dirBtnText: {
+    fontWeight: '700',
+  },
   content: {
     paddingHorizontal: 16,
     paddingBottom: 40,
@@ -213,6 +271,14 @@ const styles = createStyle({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  openBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

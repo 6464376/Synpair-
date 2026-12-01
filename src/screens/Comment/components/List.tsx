@@ -92,6 +92,10 @@ const List = forwardRef<ListType, ListProps>(({
       // updateCellsBatchingPeriod={80}
       // windowSize={8}
       removeClippedSubviews={false}
+      // 外层是左右切页的 PagerView：开启嵌套滚动，纵向滑动才不会被父级吃掉
+      nestedScrollEnabled
+      overScrollMode="never"
+      keyboardShouldPersistTaps="handled"
       // initialNumToRender={12}
       renderItem={renderItem}
       keyExtractor={getkey}

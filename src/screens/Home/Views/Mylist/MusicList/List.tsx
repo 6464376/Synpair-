@@ -1,6 +1,6 @@
 import { playList } from '@/core/player/player'
 import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
+import { FlatList, View, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 
 import listState from '@/store/list/state'
 import playerState from '@/store/player/state'
@@ -14,6 +14,11 @@ import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
 import { useActiveListId } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
+import { useGlassScrollBar } from '@/components/common/GlassScrollBar'
+import Reveal from '@/components/common/Reveal'
+import ScrollEdgeFade from '@/components/common/ScrollEdgeFade'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
 
@@ -59,6 +64,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   const rowInfo = useRef(getRowInfo())
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
+  const bottomScrollPadding = useBottomScrollPadding()
   // console.log('render music list')
 
   useImperativeHandle(ref, () => ({
@@ -240,7 +246,10 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     onMuiltSelectMode()
   }
 
+  const scrollBar = useGlassScrollBar()
+
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    reportScroll(nativeEvent.contentOffset.y)
     if (listFirstScrollRef.current) {
       listFirstScrollRef.current = false
       return
@@ -250,18 +259,20 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
 
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => (
-    <ListItem
-      item={item}
-      index={index}
-      activeIndex={activeIndex}
-      onPress={handlePress}
-      onLongPress={handleLongPress}
-      onShowMenu={onShowMenu}
-      selectedList={selectedList}
-      rowInfo={rowInfo.current}
-      isShowAlbumName={isShowAlbumName}
-      isShowInterval={isShowInterval}
-    />
+    <Reveal index={index}>
+      <ListItem
+        item={item}
+        index={index}
+        activeIndex={activeIndex}
+        onPress={handlePress}
+        onLongPress={handleLongPress}
+        onShowMenu={onShowMenu}
+        selectedList={selectedList}
+        rowInfo={rowInfo.current}
+        isShowAlbumName={isShowAlbumName}
+        isShowInterval={isShowInterval}
+      />
+    </Reveal>
   )
   const getkey: FlatListType['keyExtractor'] = item => item.id
   const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
@@ -269,28 +280,43 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   return (
-    <FlatList
-      ref={flatListRef}
-      onScroll={handleScroll}
-      style={styles.list}
-      data={currentList}
-      maxToRenderPerBatch={4}
-      numColumns={rowInfo.current.rowNum}
-      horizontal={false}
-      // updateCellsBatchingPeriod={80}
-      windowSize={8}
-      removeClippedSubviews={true}
-      initialNumToRender={12}
-      renderItem={renderItem}
-      keyExtractor={getkey}
-      extraData={activeIndex}
-      getItemLayout={getItemLayout}
-    />
+    <View style={styles.scrollWrap}>
+      <FlatList
+        ref={flatListRef}
+        onScroll={e => {
+          scrollBar.handlers.onScroll(e)
+          handleScroll(e)
+        }}
+        onLayout={scrollBar.handlers.onLayout}
+        onContentSizeChange={scrollBar.handlers.onContentSizeChange}
+        showsVerticalScrollIndicator={false}
+        style={styles.list}
+        contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
+        data={currentList}
+        maxToRenderPerBatch={4}
+        numColumns={rowInfo.current.rowNum}
+        horizontal={false}
+        // updateCellsBatchingPeriod={80}
+        windowSize={8}
+        removeClippedSubviews={true}
+        initialNumToRender={12}
+        renderItem={renderItem}
+        keyExtractor={getkey}
+        extraData={activeIndex}
+        getItemLayout={getItemLayout}
+      />
+      {scrollBar.scrollBar}
+      {/* 列表上下边缘渐进雾化：滚动时内容在边缘柔和淡出（ProNotes Haze 观感） */}
+      <ScrollEdgeFade />
+    </View>
   )
 })
 
 const styles = createStyle({
   container: {
+    flex: 1,
+  },
+  scrollWrap: {
     flex: 1,
   },
   list: {

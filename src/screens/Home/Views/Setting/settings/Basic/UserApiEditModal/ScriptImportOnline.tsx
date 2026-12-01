@@ -100,7 +100,8 @@ export default forwardRef<ScriptImportOnlineType, {}>((props, ref) => {
       toast(t('user_api_import_failed_tip', { message: 'Too large script' }), 'long')
       return
     }
-    void handleImportScript(script)
+    // 记住这个地址，之后启动时会自动检查更新
+    void handleImportScript(script, url)
 
     alertRef.current?.setVisible(false)
   }

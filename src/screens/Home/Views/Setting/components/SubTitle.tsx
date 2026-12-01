@@ -16,8 +16,8 @@ export default memo(({ title, children }: {
   return (
     <View style={inCard ? styles.containerInCard : styles.container}>
       <Text
-        style={inCard ? { ...styles.titleInCard, color: theme['c-font-label'] } : styles.title}
-        size={inCard ? 12 : 15}
+        style={inCard ? { ...styles.titleInCard, color: theme['c-font'] } : styles.title}
+        size={inCard ? 13.5 : 15}
       >
         {title}
       </Text>
@@ -46,7 +46,7 @@ const styles = createStyle({
   titleInCard: {
     marginTop: 14,
     marginBottom: 2,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: 0.3,
   },
 })

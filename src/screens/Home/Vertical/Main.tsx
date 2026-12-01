@@ -13,6 +13,7 @@ import settingState from '@/store/setting/state'
 import ErrorBoundary from '@/components/common/ErrorBoundary'
 import { endSwitch } from '@/core/perfMonitor'
 import { getHomePagerLock, subscribeHomePagerLock } from '@/core/homePager'
+import { resetScrollDirection } from '@/utils/scrollDirection'
 
 /** 5 个主页面的顺序（与底部导航、PagerView 保持一致） */
 const NAV_ORDER = ['nav_songlist', 'nav_top', 'nav_love', 'nav_search', 'nav_setting'] as const
@@ -204,13 +205,13 @@ const indexMap = [
 
 const navLabels = ['现在就听', '排行榜', '资料库', '搜索', '设置'] as const
 
-/** 只有前三个页面允许左右滑动：滑到搜索/设置就停住，避免误滑进设置 */
-const SWIPE_MAX_INDEX = 2
+/** 所有主页面都允许左右滑动切页（设置页二级详情打开时由 setHomePagerLock 单独锁定） */
+const SWIPE_MAX_INDEX = 4
 
 const Main = () => {
   const pagerViewRef = useRef<ComponentRef<typeof PagerView>>(null)
   let activeIndexRef = useRef(viewMap[commonState.navActiveId])
-  // 设置页（含二级/日志页）永远不响应左右滑动，避免误触切页
+  // 主页面都可左右滑动；二级详情页打开时由 setHomePagerLock 锁定，避免误触切页
   const [scrollEnabled, setScrollEnabled] = useState(() => {
     return settingState.setting['common.homePageScroll'] &&
       viewMap[commonState.navActiveId] <= SWIPE_MAX_INDEX &&
@@ -240,6 +241,9 @@ const Main = () => {
     if (activeIndexRef.current != viewMap[commonState.navActiveId]) {
       setNavActiveId(indexMap[activeIndexRef.current])
     }
+    // 切页时重置滚动方向记忆，并让悬浮条恢复展开
+    resetScrollDirection()
+    global.app_event.scrollDirection('down')
     endSwitch(navLabels[nativeEvent.position] ?? '页面')
   }, [])
 

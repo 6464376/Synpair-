@@ -1,4 +1,4 @@
-import music from '@/utils/musicSdk'
+import music, { hasCapability } from '@/utils/musicSdk'
 
 export declare interface SortInfo {
   name: string
@@ -115,7 +115,7 @@ const state: InitState = {
 
 for (const source of music.sources) {
   const songList = music[source.id as Source]?.songList
-  if (!songList) continue
+  if (!songList || !hasCapability(source.id, 'songlist')) continue
   state.sources.push(source.id as Source)
   state.sortList[source.id as Source] = songList.sortList as SortInfo[]
 }

@@ -148,7 +148,15 @@ export const assertApiSupport = (source: LX.Source): boolean => {
 // }
 
 export const exitApp = () => {
-  BackHandler.exitApp()
+  // 统一走带清理（隐藏桌面歌词、销毁播放器）的退出流程，
+  // 避免绕过全局返回调度直接退到桌面。
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { exitApp: exitAppWithCleanup } = require('@/core/common')
+    exitAppWithCleanup('Tools')
+  } catch {
+    BackHandler.exitApp()
+  }
 }
 
 export const handleSaveFile = async(path: string, data: any) => {

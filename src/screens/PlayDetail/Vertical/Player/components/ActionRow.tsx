@@ -14,7 +14,9 @@ import DesktopLyricEnable, { type DesktopLyricEnableType } from '@/components/De
 import playerState from '@/store/player/state'
 import { showCommentSheet } from '@/core/commentSheet'
 import DownloadSheet, { type DownloadSheetType } from '@/components/DownloadSheet'
+import MvSheet, { type MvSheetType } from '@/components/MvSheet'
 import TimeoutExitEditModal, { type TimeoutExitEditModalType, useTimeInfo } from '@/components/TimeoutExitEditModal'
+import LyricLayoutSheet, { type LyricLayoutSheetType } from '@/screens/PlayDetail/components/LyricLayoutSheet'
 
 const QUALITIES = [
   { key: '128k', label: '标准' },
@@ -41,17 +43,19 @@ const ActionItem = ({ icon, label, onPress, active }: {
       onPress={onPress}
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
     >
-      <Icon name={icon} size={19} color={active ? c.accentText : c.label2} />
-      <Text size={9.5} color={active ? c.accentText : c.label3} style={styles.itemLabel} numberOfLines={1}>{label}</Text>
+      <Icon name={icon} size={21} color={active ? c.accentText : c.label} />
+      <Text size={10.5} color={active ? c.accentText : c.label2} style={styles.itemLabel} numberOfLines={1}>{label}</Text>
     </TouchableOpacity>
   )
 }
 
 /**
- * 播放页功能行：音质 / 下载 / 定时 / 添加 / 桌面歌词 / 评论
- * 歌词不再单独给按钮（横滑一下就是歌词页），
- * 「更多」里的播放模式、换源等已经合进「播放设置」面板。
- * 定时退出从顶栏挪到这里，六个入口在一行里等分，顶栏只留返回。
+ * 播放页功能行：音质 / 下载 / 定时 / 添加 / 评论 / 更多
+ *
+ * 之前一行硬塞 8 个入口（音质/下载/定时/添加/MV/歌词位/桌面词/评论），
+ * 图标又小又挤，字只有 9.5px，看着像一排乱码。
+ * 现在只留 5 个高频入口，MV / 歌词位 / 桌面歌词收进「更多」，
+ * 图标放大、字放大、间距拉开，一眼能分清。
  */
 export default () => {
   const { musicInfo: playMusicInfo } = usePlayMusicInfo()
@@ -65,10 +69,13 @@ export default () => {
   const desktopLyricRef = useRef<DesktopLyricEnableType>(null)
   const timeoutRef = useRef<TimeoutExitEditModalType>(null)
   const downloadSheetRef = useRef<DownloadSheetType>(null)
+  const mvSheetRef = useRef<MvSheetType>(null)
+  const lyricLayoutRef = useRef<LyricLayoutSheetType>(null)
 
   const handleQuality = useCallback(() => {
-    const _qualitys = (rawInfo?.meta as any)?._qualitys ?? {}
-    const hasQualityInfo = Object.keys(_qualitys).length > 0
+    // 旧列表数据可能没有档位表，这时不要让所有音质项都变灰
+    const qualitys = (rawInfo?.meta as { _qualitys?: Record<string, unknown> } | undefined)?._qualitys ?? {}
+    const hasQualityInfo = Object.keys(qualitys).length > 0
     void showMiniSheet({
       title: '音质选择',
       subtitle: musicName,
@@ -76,7 +83,7 @@ export default () => {
         key: q.key,
         label: q.label,
         active: q.key == quality,
-        disabled: hasQualityInfo && !_qualitys[q.key],
+        disabled: hasQualityInfo && !qualitys[q.key],
       })),
     }).then(key => {
       if (!key || key == quality) return
@@ -112,9 +119,38 @@ export default () => {
     timeoutRef.current?.show()
   }, [])
 
+  const handleMv = useCallback(() => {
+    if (!musicName) {
+      toast('当前没有播放的歌曲')
+      return
+    }
+    mvSheetRef.current?.show(musicName, rawInfo?.singer)
+  }, [musicName, rawInfo])
+
   const toggleDesktopLyric = useCallback(() => {
     desktopLyricRef.current?.setEnabled(!desktopLyricEnable)
   }, [desktopLyricEnable])
+
+  const handleLyricLayout = useCallback(() => {
+    lyricLayoutRef.current?.show()
+  }, [])
+
+  // 「更多」：低频入口收进一张小菜单，主行只放高频操作
+  const handleMore = useCallback(() => {
+    void showMiniSheet({
+      title: '更多',
+      subtitle: musicName,
+      items: [
+        { key: 'mv', label: '播放 MV', icon: 'play-outline' },
+        { key: 'lyricLayout', label: '歌词布局', icon: 'slider' },
+        { key: 'desktopLyric', label: desktopLyricEnable ? '关闭桌面歌词' : '开启桌面歌词', icon: desktopLyricEnable ? 'lyric-off' : 'lyric-on' },
+      ],
+    }).then(key => {
+      if (key === 'mv') handleMv()
+      else if (key === 'lyricLayout') handleLyricLayout()
+      else if (key === 'desktopLyric') toggleDesktopLyric()
+    })
+  }, [musicName, desktopLyricEnable, handleMv, handleLyricLayout, toggleDesktopLyric])
 
   return (
     <View style={styles.container}>
@@ -122,13 +158,15 @@ export default () => {
       <ActionItem icon="download-2" label="下载" onPress={handleDownload} />
       <ActionItem icon="music_time" label="定时" onPress={handleTimeout} active={timeInfo.active} />
       <ActionItem icon="add-music" label="添加" onPress={handleAdd} />
-      <ActionItem icon={desktopLyricEnable ? 'lyric-on' : 'lyric-off'} label="桌面词" onPress={toggleDesktopLyric} active={desktopLyricEnable} />
       <ActionItem icon="comment" label="评论" onPress={handleComment} />
+      <ActionItem icon="dots-vertical" label="更多" onPress={handleMore} />
 
       <MusicAddModal ref={musicAddRef} />
       <DesktopLyricEnable ref={desktopLyricRef} />
       <TimeoutExitEditModal ref={timeoutRef} timeInfo={timeInfo} />
       <DownloadSheet ref={downloadSheetRef} />
+      <MvSheet ref={mvSheetRef} />
+      <LyricLayoutSheet ref={lyricLayoutRef} />
     </View>
   )
 }
@@ -137,15 +175,15 @@ const styles = createStyle({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 14,
+    justifyContent: 'space-evenly',
+    paddingTop: 10,
     paddingBottom: 4,
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   item: {
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 42,
+    minWidth: 44,
     gap: 5,
   },
   itemLabel: {

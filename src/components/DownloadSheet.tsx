@@ -8,6 +8,7 @@ import CheckBox from '@/components/common/CheckBox'
 import { Chip } from '@/components/common/GlassUI'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
+import { GlassFrost } from '@/components/common/GlassBlur'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
 import settingState from '@/store/setting/state'
@@ -119,12 +120,13 @@ export default forwardRef<DownloadSheetType, {}>((_props, ref) => {
   const busy = progress.phase === 'preparing' || progress.phase === 'downloading' || progress.phase === 'verifying'
 
   return (
-    <Modal ref={modalRef} bgColor="rgba(20, 30, 55, 0.42)">
+    <Modal ref={modalRef} blur={false} bgColor="rgba(20, 30, 55, 0.36)">
       <View style={styles.host} pointerEvents="box-none">
         <View
           style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft, maxHeight }]}
           onStartShouldSetResponder={() => true}
         >
+          <GlassFrost />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>

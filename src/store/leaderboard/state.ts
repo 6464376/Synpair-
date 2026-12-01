@@ -1,4 +1,4 @@
-import music from '@/utils/musicSdk'
+import music, { hasCapability } from '@/utils/musicSdk'
 
 export declare type Source = LX.OnlineSource
 
@@ -6,6 +6,10 @@ export declare interface BoardItem {
   id: string
   name: string
   bangid: string
+  /** 榜单期数（如 11/26），不是每个音源都有 */
+  updateTime?: string
+  /** 榜单曲目数，不是每个音源都有 */
+  count?: number
 }
 export declare interface Board {
   list: BoardItem[]
@@ -46,7 +50,7 @@ const state: InitState = {
 }
 
 for (const source of music.sources) {
-  if (!music[source.id as LX.OnlineSource]?.leaderboard?.getBoards) continue
+  if (!hasCapability(source.id, 'leaderboard')) continue
   state.sources.push(source.id as LX.OnlineSource)
 }
 

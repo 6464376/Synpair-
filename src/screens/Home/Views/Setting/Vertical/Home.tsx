@@ -9,6 +9,8 @@ import { useUserApiList } from '@/store/userApi'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { PANEL_GROUPS, type PanelId, type PanelMeta } from './panels'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
 
 const APP_VERSION = process.versions.app
 const CONTACT_EMAIL = '1974522740@qq.com'
@@ -64,6 +66,7 @@ const Card = memo(({ meta, onPress }: { meta: PanelMeta, onPress: (id: PanelId) 
 })
 
 export default memo(({ onOpen }: { onOpen: (id: PanelId) => void }) => {
+  const bottomScrollPadding = useBottomScrollPadding()
   const c = useParallaxColors()
   const apiSource = useSettingValue('common.apiSource')
   const userApiList = useUserApiList()
@@ -88,6 +91,7 @@ export default memo(({ onOpen }: { onOpen: (id: PanelId) => void }) => {
 
   const handleScroll = useCallback((y: number) => {
     savedScrollY = y
+    reportScroll(y)
   }, [])
 
   const handleContentSizeChange = useCallback(() => {
@@ -104,7 +108,7 @@ export default memo(({ onOpen }: { onOpen: (id: PanelId) => void }) => {
     <ScrollView
       ref={scrollRef}
       style={styles.scroll}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: bottomScrollPadding }]}
       keyboardShouldPersistTaps="always"
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={32}
@@ -113,10 +117,11 @@ export default memo(({ onOpen }: { onOpen: (id: PanelId) => void }) => {
     >
       {/* 应用信息卡 */}
       <TouchableOpacity
-        style={{ ...styles.appCard, backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }}
+        style={{ ...styles.appCard, backgroundColor: c.glassCard, borderColor: c.glassBorderSoft, shadowColor: c.glassShadow }}
         activeOpacity={0.65}
         onPress={() => { onOpen('source_manage') }}
       >
+        <View pointerEvents="none" style={{ ...styles.cardHighlight, backgroundColor: c.glassHighlight }} />
         <Image source={require('@/resources/images/app_icon.png')} style={styles.appIcon} resizeMode="contain" />
         <View style={styles.appInfo}>
           <Text style={styles.appName} size={17} color={c.label} numberOfLines={1}>Synpair</Text>
@@ -132,7 +137,8 @@ export default memo(({ onOpen }: { onOpen: (id: PanelId) => void }) => {
       {PANEL_GROUPS.map((group) => (
         <View key={group.title} style={styles.group}>
           <Text style={styles.groupTitle} size={11} color={c.label3}>{group.title}</Text>
-          <View style={{ ...styles.groupCard, backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }}>
+          <View style={{ ...styles.groupCard, backgroundColor: c.glassCard, borderColor: c.glassBorderSoft, shadowColor: c.glassShadow }}>
+            <View pointerEvents="none" style={{ ...styles.cardHighlight, backgroundColor: c.glassHighlight }} />
             {group.items.map((item, index) => (
               <View key={item.id}>
                 {index > 0 ? <View style={{ ...styles.rowDivider, backgroundColor: c.separator }} /> : null}
@@ -171,7 +177,6 @@ const styles = createStyle({
   content: {
     paddingHorizontal: 15,
     paddingTop: 4,
-    paddingBottom: 110,
   },
   appCard: {
     flexDirection: 'row',
@@ -181,6 +186,19 @@ const styles = createStyle({
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     marginBottom: 6,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.30,
+    shadowRadius: 12,
+    overflow: 'hidden',
+  },
+  cardHighlight: {
+    position: 'absolute',
+    top: 0,
+    left: 20,
+    right: 20,
+    height: StyleSheet.hairlineWidth * 1.6,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
   },
   appIcon: {
     width: 46,
@@ -222,6 +240,9 @@ const styles = createStyle({
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.30,
+    shadowRadius: 12,
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,

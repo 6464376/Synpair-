@@ -13,6 +13,8 @@ import Text from '@/components/common/Text'
 import { type Position } from './ListMenu'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Loading from '@/components/common/Loading'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
 
 type FlatListType = FlatListProps<LX.List.MyListInfo>
 
@@ -76,6 +78,7 @@ export default ({ onShowMenu }: {
   const flatListRef = useRef<FlatList>(null)
   const allList = useMyList()
   const activeListId = useActiveListId()
+  const bottomScrollPadding = useBottomScrollPadding()
 
   const handleToggleList = (item: LX.List.MyListInfo) => {
     // setVisiblePanel(false)
@@ -87,6 +90,7 @@ export default ({ onShowMenu }: {
 
 
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    reportScroll(nativeEvent.contentOffset.y)
     void saveListPosition(LIST_SCROLL_POSITION_KEY, nativeEvent.contentOffset.y)
   }
 
@@ -120,6 +124,7 @@ export default ({ onShowMenu }: {
       ref={flatListRef}
       onScroll={handleScroll}
       style={styles.container}
+      contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
       data={allList}
       maxToRenderPerBatch={9}
       // updateCellsBatchingPeriod={80}

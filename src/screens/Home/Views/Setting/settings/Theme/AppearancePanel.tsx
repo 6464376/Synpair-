@@ -10,7 +10,7 @@ import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSettingValue } from '@/store/setting/hook'
 import { useFontSize } from '@/store/common/hook'
 import { setFontSize, updateSetting } from '@/core/common'
-import { setLanguage, useI18n, langList } from '@/lang'
+import { useI18n } from '@/lang'
 import { applyTheme } from '@/core/theme'
 import { getTheme } from '@/theme/themes'
 import themeState from '@/store/theme/state'
@@ -126,49 +126,24 @@ const FontSection = () => {
   )
 }
 
-/** 语言 */
-const LanguageSection = () => {
-  const t = useI18n()
-  const langId = useSettingValue('common.langId')
-
-  const options = useMemo(() => langList.map(({ locale, name }) => ({
-    value: locale,
-    label: name,
-  })), [])
-
-  return (
-    <Section title={t('setting_basic_lang')}>
-      <Block>
-        <Chips
-          options={options}
-          value={String(langId)}
-          onChange={value => { setLanguage(value as typeof langList[number]['locale']) }}
-          style={styles.noPad}
-        />
-        <Note>切换语言后部分界面需要重新进入才会刷新。</Note>
-      </Block>
-    </Section>
-  )
-}
-
 export default memo(() => (
   <>
-    <Section title="主题">
-      <Block style={styles.themeBlock}>
-        <CustomThemePanel />
-      </Block>
-    </Section>
+    {/* 主题配色单独一块；玻璃外观已拆到独立的「玻璃外观」分类卡，避免重复 */}
+    <View style={styles.themeBlock}>
+      <CustomThemePanel />
+    </View>
+    {/* 语言跟随手机（默认简体中文），不再提供切换入口 */}
     <Section title="显示">
       <ThemeSwitches />
     </Section>
     <FontSection />
-    <LanguageSection />
   </>
 ))
 
 const styles = createStyle({
   themeBlock: {
-    paddingVertical: 14,
+    paddingTop: 6,
+    paddingBottom: 4,
   },
   preview: {
     borderRadius: 14,

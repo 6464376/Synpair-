@@ -43,7 +43,7 @@ export const initPlayHistory = async(): Promise<void> => {
   initing = getData<PlayHistoryItem[]>(storageDataPrefix.playHistory)
     .then(data => {
       if (Array.isArray(data)) {
-        items = data.filter(item => item && item.musicInfo && item.musicInfo.id)
+        items = data.filter(item => item?.musicInfo?.id)
       }
     })
     .catch(() => {})
@@ -91,6 +91,15 @@ export const removePlayHistory = (musicInfo: LX.Music.MusicInfo) => {
 export const clearPlayHistory = () => {
   if (!items.length) return
   items = []
+  emit()
+  scheduleSave()
+}
+
+/** 全量覆盖（用于数据同步下载/合并后立刻生效，不用等重启） */
+export const overwritePlayHistory = (next: PlayHistoryItem[]) => {
+  items = Array.isArray(next)
+    ? next.filter(item => item?.musicInfo?.id).slice(0, MAX)
+    : []
   emit()
   scheduleSave()
 }

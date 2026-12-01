@@ -10,15 +10,17 @@ import {
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import Image from '@/components/common/Image'
+import MusicPic from '@/components/common/MusicPic'
 import { getSongListSetting, saveSongListSetting } from '@/utils/data'
 import { getList } from '@/core/songlist'
 import songlistState, { type ListInfoItem, type SortInfo, type Source } from '@/store/songlist/state'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 import { useParallaxColors } from '@/theme/parallaxColors'
-import { useWindowSize } from '@/utils/hooks'
-import { createStyle, toast } from '@/utils/tools'
+import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
+import { toast } from '@/utils/tools'
 import { useSourceListI18n } from '@/components/SourceSelector'
+import SourceSegment from '@/components/common/SourceSegment'
 import { useSettingValue } from '@/store/setting/hook'
 import { NAV_SHEAR_NATIVE_IDS, LIST_IDS } from '@/config/constant'
 import musicSdk from '@/utils/musicSdk'
@@ -29,6 +31,12 @@ import { setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { handlePlayLater, handleDislikeMusic, handleShowMusicSourceDetail } from '@/components/OnlineList/listAction'
 import { log } from '@/utils/log'
+import { registerBackInterceptor } from '@/core/backHandler'
+import TilePress from '@/components/common/TilePress'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
+import { usePanelWidth } from '@/screens/Home/Horizontal/panel'
+import { useGlassScrollBar } from '@/components/common/GlassScrollBar'
 
 const RAIL_GAP = 8
 const PAGE_PADDING = 15
@@ -69,10 +77,10 @@ const pickSorts = (source: Source) => {
 const recommendCache = new Map<string, OnlineSong[]>()
 
 /** 横向滚动卡片：封面 + 两行标题 + 作者 */
-const ListCard = ({ item, width, onPress }: { item: ListInfoItem, width: number, onPress: () => void }) => {
+const ListCard = ({ item, width, onPress, metroPress = false }: { item: ListInfoItem, width: number, onPress: () => void, metroPress?: boolean }) => {
   const c = useParallaxColors()
-  return (
-    <TouchableOpacity activeOpacity={0.78} onPress={onPress} style={{ width }}>
+  const inner = (
+    <>
       <Image
         url={item.img}
         nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${item.id}`}
@@ -80,8 +88,11 @@ const ListCard = ({ item, width, onPress }: { item: ListInfoItem, width: number,
       />
       <Text size={13} color={c.label} style={styles.cardTitle} numberOfLines={2}>{item.name}</Text>
       {item.author ? <Text size={11} color={c.label3} style={styles.cardAuthor} numberOfLines={1}>{item.author}</Text> : null}
-    </TouchableOpacity>
+    </>
   )
+  return metroPress
+    ? <TilePress onPress={onPress} style={{ width }}>{inner}</TilePress>
+    : <TouchableOpacity activeOpacity={0.78} onPress={onPress} style={{ width }}>{inner}</TouchableOpacity>
 }
 
 const SectionHead = ({ title, actionText, onAction }: { title: string, actionText?: string, onAction?: () => void }) => {
@@ -104,52 +115,68 @@ const SectionHead = ({ title, actionText, onAction }: { title: string, actionTex
 export default () => {
   const c = useParallaxColors()
   const windowSize = useWindowSize()
-  const sourceNameType = useSettingValue('common.sourceNameType')
+  const isHorizontalMode = useHorizontalMode()
+  // 横屏时由外壳量出内容面板的真实宽度，卡片按它排，不会撑出面板被裁
+  const panelWidth = usePanelWidth()
+  // 竖屏时页面大标题交给全局 Header（避免「现在就听」在左上角重复显示）
+  const showPageTitle = isHorizontalMode
+  const bottomScrollPadding = useBottomScrollPadding()
+  const metroPress = useSettingValue('ui.metroTilePress')
   const [source, setSource] = useState<Source>('kw')
   const [refreshing, setRefreshing] = useState(false)
-  const [banner, setBanner] = useState<ListInfoItem | null>(null)
   const [latest, setLatest] = useState<ListInfoItem[]>([])
   const [hot, setHot] = useState<ListInfoItem[]>([])
   const [recSongs, setRecSongs] = useState<OnlineSong[]>(() => [])
   const [recent, setRecent] = useState<PlayHistoryItem[]>(getPlayHistory)
   const [expanded, setExpanded] = useState<{ title: string, list: ListInfoItem[] } | null>(null)
+
+  // 展开页是页面内下钻，不在原生栈里；注册返回拦截器逐级退回列表
+  useEffect(() => {
+    if (!expanded) return
+    return registerBackInterceptor({
+      priority: 80,
+      handle: () => {
+        // 若从展开页 push 了二级页（如歌单详情），先让原生栈逐级 pop，
+        // 不要误把展开页关掉。
+        if (Object.keys(commonState.componentIds).length > 1) return false
+        setExpanded(null)
+        return true
+      },
+    })
+  }, [expanded])
   const [loading, setLoading] = useState(true)
   const reqIdRef = useRef(0)
   const recReqIdRef = useRef(0)
 
   const sources = songlistState.sources
   const sourceList = useSourceListI18n(sources)
-  const sourceLabel = useMemo(() => {
-    const found = sourceList.find(item => item.action === source)
-    return found?.label ?? source
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceList, source, sourceNameType])
 
-  const bannerHeight = useMemo(() => {
-    const width = windowSize.width || 375
-    return Math.round((width - PAGE_PADDING * 2) / 2.05)
-  }, [windowSize.width])
+  // 横屏/平板：内容放在玻璃面板里，可用宽度取面板实测宽度；
+  // 拿不到（页面被单独挂载）时再按「整屏 - 侧栏和边距」估算
+  const contentWidth = isHorizontalMode
+    ? (panelWidth || Math.max(280, windowSize.width - 100))
+    : windowSize.width
 
   const cardWidth = useMemo(() => {
-    const width = windowSize.width || 375
+    const width = contentWidth || 375
     return Math.floor((width - PAGE_PADDING * 2 - RAIL_GAP * 2) / 3)
-  }, [windowSize.width])
+  }, [contentWidth])
 
   const recentWidth = useMemo(() => {
-    const width = windowSize.width || 375
+    const width = contentWidth || 375
     return Math.round((width - PAGE_PADDING * 2 - RAIL_GAP * 2) / 2.9)
-  }, [windowSize.width])
+  }, [contentWidth])
 
   // 推荐歌曲：单行迷你方块，左右滑动看更多（一屏露出三个多一点）
   const tileSize = useMemo(() => {
-    const width = windowSize.width || 375
+    const width = contentWidth || 375
     return Math.round((width - PAGE_PADDING * 2 - RAIL_GAP * 2) / 3.2)
-  }, [windowSize.width])
+  }, [contentWidth])
 
   // 最近播放（全局记录，播放一首歌就会更新）
   useEffect(() => subscribePlayHistory(() => { setRecent(getPlayHistory()) }), [])
 
-  const loadAll = useCallback((nextSource: Source, isRefresh = false) => {
+  const loadAll = useCallback(async(nextSource: Source, isRefresh = false) => {
     const sorts = pickSorts(nextSource)
     const reqId = ++reqIdRef.current
     setLoading(true)
@@ -180,7 +207,6 @@ export default () => {
     }
 
     return (async() => {
-      const recommendList = await fetchSafe(sorts.recommend)
       let latestList = await fetchSafe(sorts.latest, sorts.latestPage)
       const hotList = await fetchSafe(sorts.hot)
       if (reqId !== reqIdRef.current) return
@@ -195,7 +221,6 @@ export default () => {
         const offset = Math.min(Math.ceil(hotList.length / 2), hotList.length - 1)
         latestList = hotList.slice(offset)
       }
-      setBanner(recommendList[0] ?? latestList[0] ?? hotList[0] ?? null)
       setLatest(latestList)
       setHot(hotList)
     })().finally(() => {
@@ -219,7 +244,7 @@ export default () => {
     }
     if (isRefresh) recommendCache.delete(nextSource)
     void getBoardsList(nextSource as LX.OnlineSource)
-      .then(boards => {
+      .then(async boards => {
         if (!boards?.length) return []
         const board = boards.find(b => /热歌|飙升|流行|新歌/.test(b.name)) ?? boards[0]
         return getListDetail(board.id, 1, isRefresh).then(res => (res.list ?? []).slice(0, RECOMMEND_COUNT))
@@ -227,7 +252,7 @@ export default () => {
       .then(list => {
         if (reqId !== recReqIdRef.current) return
         if (!list?.length) return
-        const songs = list as OnlineSong[]
+        const songs: OnlineSong[] = list
         recommendCache.set(nextSource, songs)
         setRecSongs(songs)
       })
@@ -242,7 +267,7 @@ export default () => {
   useEffect(() => {
     void getSongListSetting().then(info => {
       setSource(info.source)
-      loadAll(info.source)
+      void loadAll(info.source)
       loadRecommendSongs(info.source)
     })
   }, [loadAll, loadRecommendSongs])
@@ -254,7 +279,7 @@ export default () => {
 
   const handleRefresh = useCallback(() => {
     setRefreshing(true)
-    loadAll(source, true)
+    void loadAll(source, true)
     loadRecommendSongs(source, true)
   }, [loadAll, loadRecommendSongs, source])
 
@@ -262,7 +287,7 @@ export default () => {
     setSource(next)
     setRecSongs([])
     void saveSongListSetting({ source: next, tagId: '', tagName: '' })
-    loadAll(next)
+    void loadAll(next)
     loadRecommendSongs(next)
   }, [loadAll, loadRecommendSongs])
 
@@ -341,6 +366,8 @@ export default () => {
     toast('已清空最近播放')
   }, [])
 
+  const scrollBar = useGlassScrollBar()
+
   if (expanded) {
     return (
       <View style={styles.container}>
@@ -350,7 +377,7 @@ export default () => {
             onPress={() => { setExpanded(null) }}
             activeOpacity={0.6}
           >
-            <Icon name="back-2" size={15} color={c.accentText} />
+            <Icon name="chevron-left-2" size={15} color={c.accentText} />
           </TouchableOpacity>
           <Text size={17} color={c.label} style={styles.detailTitle} numberOfLines={1}>{expanded.title}</Text>
           <Text size={11.5} color={c.label3}>{expanded.list.length} 个</Text>
@@ -358,7 +385,7 @@ export default () => {
         <ScrollView contentContainerStyle={styles.detailGrid} showsVerticalScrollIndicator={false}>
           {expanded.list.map(item => (
             <View key={item.id} style={{ marginBottom: 16 }}>
-              <ListCard item={item} width={cardWidth} onPress={() => { handleOpenDetail(item) }} />
+              <ListCard item={item} width={cardWidth} onPress={() => { handleOpenDetail(item) }} metroPress={metroPress} />
             </View>
           ))}
         </ScrollView>
@@ -367,51 +394,44 @@ export default () => {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[c.accent]} tintColor={c.accent} />}
-    >
-      <View style={styles.topRow}>
-        <Text size={12} color={c.accentText} style={styles.recLabel}>今日精选</Text>
-        <View style={{ flex: 1 }} />
-        <TouchableOpacity
-          style={styles.sourceBtn}
-          activeOpacity={0.6}
-          onPress={handlePickSource}
-          hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-          accessibilityRole="button"
-          accessibilityLabel="切换音源"
-        >
-          <View style={[styles.sourceDot, { backgroundColor: c.accent }]} />
-          <Text size={12.5} color={c.label} style={styles.sourceText} numberOfLines={1}>{sourceLabel}</Text>
-          <View style={styles.pillArrow}>
-            <Icon name="chevron-right" size={9} color={c.label3} />
-          </View>
-        </TouchableOpacity>
+    <View style={styles.container}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomScrollPadding }]}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={e => {
+          scrollBar.handlers.onScroll(e)
+          reportScroll(e.nativeEvent.contentOffset.y)
+        }}
+        onLayout={scrollBar.handlers.onLayout}
+        onContentSizeChange={scrollBar.handlers.onContentSizeChange}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[c.accent]} tintColor={c.accent} />}
+      >
+      <View style={styles.pageHead}>
+        <View style={styles.pageHeadMain}>
+          {showPageTitle
+            ? (
+              <>
+                <Text size={21} color={c.label} style={styles.pageTitle}>现在就听</Text>
+                <Text size={11.5} color={c.label3} style={styles.pageMeta}>
+                  最近播放 · 推荐歌曲 · 最新上架 · 最热歌单
+                </Text>
+              </>
+              )
+            : <View style={styles.pageHeadSpacer} />}
+        </View>
       </View>
+      {/* 音源分段控件：一整段圆角底槽，音源均分，选中段有滑块平滑滑动，点一下直接切平台 */}
+      <SourceSegment
+        items={sourceList}
+        active={String(source)}
+        onChange={action => { handleSourceChange(action as Source) }}
+        containerWidth={contentWidth}
+        horizontalPadding={PAGE_PADDING}
+        fontSize={13}
+      />
 
-      {banner
-        ? (
-          <View style={styles.bannerWrap}>
-            <TouchableOpacity activeOpacity={0.9} onPress={() => { handleOpenDetail(banner) }}>
-              <View style={styles.bannerCard}>
-                <Image
-                  url={banner.img}
-                  nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${banner.id}`}
-                  style={{ width: '100%', height: bannerHeight }}
-                />
-                <View style={styles.bannerPlay}>
-                  <Icon name="play-outline" size={16} color="#fff" />
-                </View>
-              </View>
-            </TouchableOpacity>
-            <Text size={18} color={c.label} style={styles.bannerTitle} numberOfLines={2}>{banner.name}</Text>
-            {banner.author ? <Text size={12} color={c.label3} style={styles.bannerAuthor}>{banner.author}</Text> : null}
-          </View>
-          )
-        : null}
 
       {recent.length
         ? (
@@ -428,8 +448,8 @@ export default () => {
                     onPress={() => { playRecent(index) }}
                     onLongPress={() => { openRecentSheet(item, index) }}
                   >
-                    <Image
-                      url={musicInfo.meta?.picUrl ?? ''}
+                    <MusicPic
+                      musicInfo={musicInfo}
                       style={{ width: recentWidth, height: recentWidth, borderRadius: 14 }}
                     />
                     <Text size={12.5} color={c.label} style={styles.recentTitle} numberOfLines={1}>{musicInfo.name}</Text>
@@ -465,7 +485,7 @@ export default () => {
                   onPress={() => { playRecommend(index, recSongs) }}
                   onLongPress={() => { openSongSheet(song, index, recSongs) }}
                 >
-                  <Image url={song.meta?.picUrl ?? ''} style={{ width: tileSize, height: tileSize, borderRadius: 14 }} />
+                  <MusicPic musicInfo={song} style={{ width: tileSize, height: tileSize, borderRadius: 14 }} />
                   <Text size={11.5} color={c.label} style={styles.tileName} numberOfLines={1}>{song.name}</Text>
                   <Text size={9.5} color={c.label3} style={styles.tileSinger} numberOfLines={1}>{song.singer}</Text>
                 </TouchableOpacity>
@@ -478,7 +498,7 @@ export default () => {
       <SectionHead title="最新上架" actionText="查看全部" onAction={() => { setExpanded({ title: '最新上架', list: latest }) }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
         {latest.map(item => (
-          <ListCard key={item.id} item={item} width={cardWidth} onPress={() => { handleOpenDetail(item) }} />
+          <ListCard key={item.id} item={item} width={cardWidth} onPress={() => { handleOpenDetail(item) }} metroPress={metroPress} />
         ))}
         {!latest.length && loading ? <View style={{ height: cardWidth }} /> : null}
       </ScrollView>
@@ -486,12 +506,12 @@ export default () => {
       <SectionHead title="最热歌单" actionText="查看全部" onAction={() => { setExpanded({ title: '最热歌单', list: hot }) }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
         {hot.map(item => (
-          <ListCard key={item.id} item={item} width={cardWidth} onPress={() => { handleOpenDetail(item) }} />
+          <ListCard key={item.id} item={item} width={cardWidth} onPress={() => { handleOpenDetail(item) }} metroPress={metroPress} />
         ))}
       </ScrollView>
 
       {/* 兜底：整页没有任何内容时给出明确出口，而不是只留一行灰字 */}
-      {!banner && !latest.length && !hot.length && !loading
+      {!latest.length && !hot.length && !loading
         ? (
           <View style={styles.empty}>
             <Text size={12.5} color={c.label3} style={styles.emptyText}>这个音源暂时没有拿到歌单</Text>
@@ -499,7 +519,7 @@ export default () => {
               <TouchableOpacity
                 style={[styles.emptyBtn, { backgroundColor: c.accent }]}
                 activeOpacity={0.85}
-                onPress={() => { loadAll(source, true) }}
+                onPress={() => { void loadAll(source, true) }}
               >
                 <Text size={13} color="#fff" style={styles.emptyBtnText}>重新加载</Text>
               </TouchableOpacity>
@@ -515,8 +535,10 @@ export default () => {
           )
         : null}
 
-      <View style={{ height: 8 }} />
-    </ScrollView>
+        <View style={{ height: 8 }} />
+      </ScrollView>
+      {scrollBar.scrollBar}
+    </View>
   )
 }
 
@@ -525,64 +547,29 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingBottom: 32,
+    // 底部留白由 useBottomScrollPadding 按屏幕方向给（竖屏约半屏，横屏很小）
   },
-  topRow: {
+  pageHead: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    alignItems: 'flex-end',
     paddingHorizontal: PAGE_PADDING,
     paddingTop: 2,
-    paddingBottom: 10,
+    paddingBottom: 12,
+    gap: 10,
   },
-  recLabel: {
-    fontWeight: '700',
-    letterSpacing: 0.4,
+  pageHeadMain: {
+    flex: 1,
   },
-  // 音源选择不再套半透明白胶囊，只保留圆点 + 文字，避免页面上一块白一块透明
-  sourceBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 26,
-    maxWidth: 150,
-    paddingHorizontal: 2,
-  },
-  sourceDot: {
-    width: 5.5,
-    height: 5.5,
-    borderRadius: 3,
-  },
-  sourceText: {
-    fontWeight: '600',
-  },
-  pillArrow: {
-    transform: [{ rotate: '90deg' }],
-  },
-  bannerWrap: {
-    paddingHorizontal: PAGE_PADDING,
-  },
-  bannerCard: {
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  bannerPlay: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(0,0,0,0.42)',
-    alignItems: 'center',
+  // 竖屏时全局 Header 已显示标题，这里只留很小的高度，避免顶部空白
+  pageHeadSpacer: {
+    height: 4,
     justifyContent: 'center',
   },
-  bannerTitle: {
-    marginTop: 12,
+  pageTitle: {
     fontWeight: '800',
     letterSpacing: 0.2,
   },
-  bannerAuthor: {
+  pageMeta: {
     marginTop: 4,
   },
   sectionHead: {

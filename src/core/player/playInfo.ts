@@ -4,6 +4,7 @@ import playerState from '@/store/player/state'
 import { getListMusicSync } from '@/utils/listManage'
 import { setProgress } from '@/core/player/progress'
 import { LIST_IDS } from '@/config/constant'
+import { pushNowPlayingMusic } from '@/utils/nativeModules/nowPlayingWidget'
 
 
 export const setMusicInfo = (musicInfo: Partial<LX.Player.MusicInfo>) => {
@@ -124,6 +125,7 @@ export const setPlayMusicInfo = (listId: string | null, musicInfo: LX.Download.L
   setPlayerMusicInfo(musicInfo)
 
   setProgress(0, 0)
+  pushNowPlayingMusic(musicInfo)
 
   if (musicInfo == null) {
     playerActions.updatePlayIndex(-1, -1)

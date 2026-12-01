@@ -7,6 +7,7 @@ import { Icon } from '@/components/common/Icon'
 import Slider from '@/components/common/Slider'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
+import { GlassFrost } from '@/components/common/GlassBlur'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
@@ -93,7 +94,7 @@ const LinkRow = ({ label, value, onPress }: { label: string, value: string, onPr
 /** 一行小胶囊选项 */
 const ChipRow = ({ label, options, value, onChange }: {
   label: string
-  options: readonly { key: string, label: string }[]
+  options: ReadonlyArray<{ key: string, label: string }>
   value: string
   onChange: (key: string) => void
 }) => {
@@ -166,6 +167,7 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
   const previewFontSize = useSettingValue('playDetail.vertical.style.lyricPreviewFontSize') ?? 14
   const previewAlign = useSettingValue('playDetail.vertical.style.lyricPreviewAlign') ?? 'center'
   const previewPosition = useSettingValue('playDetail.vertical.style.lyricPreviewPosition') ?? 'center'
+  const previewOffset = useSettingValue('playDetail.vertical.style.lyricPreviewOffset') ?? 0
   const togglePlayMethod = useSettingValue('player.togglePlayMethod')
   const timeInfo = useTimeInfo()
 
@@ -234,7 +236,7 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
   const getSource = () => {
     const info = playerState.playMusicInfo.musicInfo
     if (!info) return ''
-    return 'progress' in info ? info.metadata.musicInfo.source : (info as LX.Music.MusicInfo).source
+    return 'progress' in info ? info.metadata.musicInfo.source : (info).source
   }
 
   const styleLabel = useMemo(() => PLAY_STYLES.find(s => s.action == playStyle)?.label ?? '唱片机', [playStyle])
@@ -244,12 +246,12 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
 
   return (
     <>
-    <Modal ref={modalRef} bgColor="rgba(20, 30, 55, 0.42)" onHide={() => { setVisible(false) }}>
+    <Modal ref={modalRef} blur={false} bgColor="rgba(20, 30, 55, 0.36)" onHide={() => { setVisible(false) }}>
       <View style={styles.host} pointerEvents="box-none">
         <View
           style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft, maxHeight }]}
-          onStartShouldSetResponder={() => true}
         >
+          <GlassFrost />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>
@@ -268,16 +270,20 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
             </View>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} bounces={false}>
+          <ScrollView
+            contentContainerStyle={styles.body}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text size={11} color={c.label3} style={styles.groupTitle}>播放</Text>
             <LinkRow label="播放模式" value={modeLabel} onPress={cyclePlayMode} />
             <LinkRow
               label="定时退出"
               value={timeInfo.active ? '已开启' : '未开启'}
               onPress={() => { setVisible(false); requestAnimationFrame(() => { timeoutRef.current?.show() }) }}
             />
-
-            <View style={[styles.divider, { backgroundColor: c.separator }]} />
-
             <ParamRow
               label="音量"
               value={sliderVolume}
@@ -301,7 +307,7 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
 
             <View style={[styles.divider, { backgroundColor: c.separator }]} />
 
-            <Text size={11} color={c.label3} style={styles.groupTitle}>歌词</Text>
+            <Text size={11} color={c.label3} style={styles.groupTitle}>歌词页</Text>
             <ParamRow
               label="歌词页字号"
               value={lrcFontSize}
@@ -318,8 +324,10 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
               value={lrcAlign}
               onChange={key => { updateSetting({ 'playDetail.style.align': key as 'left' | 'center' | 'right' }) }}
             />
+
+            <Text size={11} color={c.label3} style={styles.groupTitle}>封面歌词</Text>
             <ParamRow
-              label="封面歌词字号"
+              label="字号"
               value={previewFontSize}
               min={10}
               max={24}
@@ -329,20 +337,31 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
               format={v => `${Math.round(v)}`}
             />
             <ChipRow
-              label="封面歌词位置"
-              options={POSITIONS}
-              value={previewPosition}
-              onChange={key => { updateSetting({ 'playDetail.vertical.style.lyricPreviewPosition': key as 'top' | 'center' | 'bottom' }) }}
-            />
-            <ChipRow
-              label="封面歌词对齐"
+              label="对齐"
               options={ALIGNS}
               value={previewAlign}
               onChange={key => { updateSetting({ 'playDetail.vertical.style.lyricPreviewAlign': key as 'left' | 'center' | 'right' }) }}
             />
+            <ChipRow
+              label="位置"
+              options={POSITIONS}
+              value={previewPosition}
+              onChange={key => { updateSetting({ 'playDetail.vertical.style.lyricPreviewPosition': key as 'top' | 'center' | 'bottom' }) }}
+            />
+            <ParamRow
+              label="上下偏移"
+              value={previewOffset}
+              min={-60}
+              max={60}
+              step={1}
+              onChange={v => { updateSetting({ 'playDetail.vertical.style.lyricPreviewOffset': v }) }}
+              onCommit={v => { updateSetting({ 'playDetail.vertical.style.lyricPreviewOffset': v }) }}
+              format={v => `${Math.round(v)}`}
+            />
 
             <View style={[styles.divider, { backgroundColor: c.separator }]} />
 
+            <Text size={11} color={c.label3} style={styles.groupTitle}>其他</Text>
             <LinkRow label="播放器样式" value={styleLabel} onPress={handleStyle} />
             <LinkRow
               label="歌曲换源"

@@ -19,14 +19,35 @@ export const hideModal = (componentId: string) => {
   void Navigation.dismissOverlay(componentId)
 }
 
-export const checkUpdate = async() => {
-  // Synpair：已彻底剥离「洛雪音乐」官方版本检查。
-  // 不再请求 GitHub / npm / gitee 的 version.json，也不会再弹出「发现新版本、前往下载原版」的提示。
-  versionActions.setVersionInfo({
-    status: 'idle',
-    isLatest: true,
-    isUnknown: false,
-  })
+/**
+ * 检查更新
+ *
+ * 数据来自本仓库的 GitHub Release（见 utils/version.js）。
+ * 旧版把这段完全删掉了，装了就永远收不到新版本；现在恢复成「自己的更新源」。
+ *
+ * @param silent 静默检查（启动自动跑的那次不弹窗，只记录结果）
+ */
+export const checkUpdate = async({ silent = false }: { silent?: boolean } = {}) => {
+  versionActions.setVersionInfo({ status: 'checking' })
+  try {
+    const info = await getVersionInfo()
+    const hasNew = compareVer(versionState.versionInfo.version, info.version) < 0
+    versionActions.setVersionInfo({
+      status: 'idle',
+      isLatest: !hasNew,
+      isUnknown: false,
+      newVersion: hasNew ? info : null,
+    })
+    if (hasNew) {
+      if (!silent) showModal()
+    } else if (!silent) {
+      toast('已是最新版本')
+    }
+  } catch (err) {
+    console.log('check update failed', err)
+    versionActions.setVersionInfo({ status: 'error', isLatest: false, isUnknown: true })
+    if (!silent) toast('检查更新失败，请检查网络后重试', 'long')
+  }
 }
 
 export const downloadUpdate = () => {

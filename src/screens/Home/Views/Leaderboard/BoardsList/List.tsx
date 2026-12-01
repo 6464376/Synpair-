@@ -5,6 +5,8 @@ import { createStyle } from '@/utils/tools'
 import { type Position } from './ListMenu'
 import ListItem, { type ListItemProps } from './ListItem'
 import { type BoardItem } from '@/store/leaderboard/state'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
 
 export interface ListProps {
   onBoundChange: (listId: string) => void
@@ -16,6 +18,7 @@ export interface ListType {
 }
 
 export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, ref) => {
+  const bottomScrollPadding = useBottomScrollPadding()
   const [activeId, setActiveId] = useState('')
   const [longPressIndex, setLongPressIndex] = useState(-1)
   const [list, setList] = useState<BoardItem[]>([])
@@ -43,9 +46,11 @@ export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, r
   return (
     <ScrollView
       style={styles.scrollView}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: bottomScrollPadding }]}
       keyboardShouldPersistTaps={'always'}
       showsVerticalScrollIndicator={false}
+      scrollEventThrottle={32}
+      onScroll={e => { reportScroll(e.nativeEvent.contentOffset.y) }}
     >
       <View style={styles.grid}>
         {

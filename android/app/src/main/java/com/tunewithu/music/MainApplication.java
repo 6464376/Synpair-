@@ -10,10 +10,12 @@ import com.reactnativenavigation.react.NavigationReactNativeHost;
 import java.util.List;
 
 import com.tunewithu.music.cache.CachePackage;
+import com.tunewithu.music.capture.CapturePackage;
 import com.tunewithu.music.crypto.CryptoPackage;
 import com.tunewithu.music.lyric.LyricPackage;
 import com.tunewithu.music.userApi.UserApiPackage;
 import com.tunewithu.music.utils.UtilsPackage;
+import com.tunewithu.music.widget.NowPlayingWidgetPackage;
 
 public class MainApplication extends NavigationApplication {
 
@@ -35,6 +37,8 @@ public class MainApplication extends NavigationApplication {
           packages.add(new UtilsPackage());
           packages.add(new CryptoPackage());
           packages.add(new UserApiPackage());
+          packages.add(new NowPlayingWidgetPackage());
+          packages.add(new CapturePackage());
           return packages;
         }
 

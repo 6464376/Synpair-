@@ -77,7 +77,7 @@ export async function pushHomeScreen() {
                 backgroundColor: theme['c-content-background'],
               },
               layout: {
-                componentBackgroundColor: theme['c-content-background'],
+                componentBackgroundColor: theme.isDark ? '#18202F' : '#F4F8FF',
               },
             },
           },
@@ -142,7 +142,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             backgroundColor: theme['c-content-background'],
           },
           layout: {
-            componentBackgroundColor: theme['c-content-background'],
+            componentBackgroundColor: theme.isDark ? '#18202F' : '#F4F8FF',
           },
           animations: {
             push: skipAnimation ? {} : {
@@ -227,7 +227,7 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
             backgroundColor: theme['c-content-background'],
           },
           layout: {
-            componentBackgroundColor: theme['c-content-background'],
+            componentBackgroundColor: theme.isDark ? '#18202F' : '#F4F8FF',
           },
           animations: {
             push: {
@@ -360,7 +360,7 @@ export function pushCommentScreen(componentId: string) {
             backgroundColor: theme['c-content-background'],
           },
           layout: {
-            componentBackgroundColor: theme['c-content-background'],
+            componentBackgroundColor: theme.isDark ? '#18202F' : '#F4F8FF',
           },
           animations: {
             push: {
@@ -393,7 +393,7 @@ export function pushPlayStatScreen(componentId: string) {
     const theme = themeState.theme
     // 统计页自己用一套柔和的浅蓝白底，进场时窗口底色必须跟着一致，
     // 否则会先露出主主题的粉紫底再「跳」成新页面。
-    const statBg = theme.isDark ? '#141821' : '#F1F4FB'
+    const statBg = theme.isDark ? '#141821' : '#EAF0FB'
 
     void Navigation.push(componentId, {
       component: {
@@ -490,7 +490,7 @@ export function pushPlayStatScreen(componentId: string) {
 //             backgroundColor: theme['c-content-background'],
 //           },
 //           layout: {
-//             componentBackgroundColor: theme['c-content-background'],
+//             componentBackgroundColor: theme.isDark ? '#18202F' : '#F4F8FF',
 //           },
 //           animations: {
 //             push: {

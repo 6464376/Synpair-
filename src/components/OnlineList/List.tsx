@@ -3,6 +3,7 @@ import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native
 
 // import { useMusicList } from '@/store/list/hook'
 import ListItem, { ITEM_HEIGHT } from './ListItem'
+import Reveal from '@/components/common/Reveal'
 import { createStyle, getRowInfo, type RowInfoType } from '@/utils/tools'
 import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
@@ -13,6 +14,10 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
+import { useGlassScrollBar } from '@/components/common/GlassScrollBar'
+import ScrollEdgeFade from '@/components/common/ScrollEdgeFade'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
 
@@ -71,6 +76,9 @@ const List = forwardRef<ListType, ListProps>(({
   const rowInfo = useRef(getRowInfo(rowType))
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
+  // 底部半屏留白：悬浮播放条 / Dock 会盖住列表末尾，留出空白后最后一项能滑到屏幕中部，
+  // 也让「划到底还能继续划」的手感在所有在线列表里一致
+  const bottomScrollPadding = useBottomScrollPadding()
   // const currentListIdRef = useRef('')
   // console.log('render music list')
 
@@ -181,18 +189,20 @@ const List = forwardRef<ListType, ListProps>(({
 
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => (
-    <ListItem
-      item={item}
-      index={index}
-      showSource={showSource}
-      onPress={handlePress}
-      onLongPress={handleLongPress}
-      onShowMenu={onShowMenu}
-      selectedList={selectedList}
-      rowInfo={rowInfo.current}
-      isShowAlbumName={isShowAlbumName}
-      isShowInterval={isShowInterval}
-    />
+    <Reveal index={index}>
+      <ListItem
+        item={item}
+        index={index}
+        showSource={showSource}
+        onPress={handlePress}
+        onLongPress={handleLongPress}
+        onShowMenu={onShowMenu}
+        selectedList={selectedList}
+        rowInfo={rowInfo.current}
+        isShowAlbumName={isShowAlbumName}
+        isShowInterval={isShowInterval}
+      />
+    </Reveal>
   )
   const getkey: FlatListType['keyExtractor'] = item => item.id
   const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
@@ -229,30 +239,46 @@ const List = forwardRef<ListType, ListProps>(({
     )
   }, [onLoadMore, status, visibleMultiSelect])
 
+  const scrollBar = useGlassScrollBar()
+
   return (
-    <FlatList
-      ref={flatListRef}
-      style={styles.list}
-      data={currentList}
-      numColumns={rowInfo.current.rowNum}
-      horizontal={false}
-      maxToRenderPerBatch={4}
-      // updateCellsBatchingPeriod={80}
-      windowSize={8}
-      removeClippedSubviews={true}
-      initialNumToRender={12}
-      renderItem={renderItem}
-      keyExtractor={getkey}
-      getItemLayout={getItemLayout}
-      // onRefresh={onRefresh}
-      // refreshing={refreshing}
-      onEndReachedThreshold={0.5}
-      onEndReached={handleLoadMore}
-      progressViewOffset={progressViewOffset}
-      ListHeaderComponent={ListHeaderComponent}
-      refreshControl={refreshControl}
-      ListFooterComponent={footerComponent}
-    />
+    <View style={styles.scrollWrap}>
+      <FlatList
+        ref={flatListRef}
+        style={styles.list}
+        contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
+        showsVerticalScrollIndicator={false}
+        onLayout={scrollBar.handlers.onLayout}
+        onContentSizeChange={scrollBar.handlers.onContentSizeChange}
+        data={currentList}
+        numColumns={rowInfo.current.rowNum}
+        horizontal={false}
+        maxToRenderPerBatch={4}
+        // updateCellsBatchingPeriod={80}
+        windowSize={8}
+        removeClippedSubviews={true}
+        initialNumToRender={12}
+        renderItem={renderItem}
+        keyExtractor={getkey}
+        getItemLayout={getItemLayout}
+        // onRefresh={onRefresh}
+        // refreshing={refreshing}
+        onEndReachedThreshold={0.5}
+        onEndReached={handleLoadMore}
+        progressViewOffset={progressViewOffset}
+        ListHeaderComponent={ListHeaderComponent}
+        refreshControl={refreshControl}
+        ListFooterComponent={footerComponent}
+        scrollEventThrottle={32}
+        onScroll={e => {
+          scrollBar.handlers.onScroll(e)
+          reportScroll(e.nativeEvent.contentOffset.y)
+        }}
+      />
+      {scrollBar.scrollBar}
+      {/* 列表上下边缘渐进雾化：滚动时内容在边缘柔和淡出（ProNotes Haze 观感） */}
+      <ScrollEdgeFade />
+    </View>
   )
 })
 
@@ -280,6 +306,9 @@ const Footer = ({ label, onLoadMore }: {
 
 const styles = createStyle({
   container: {
+    flex: 1,
+  },
+  scrollWrap: {
     flex: 1,
   },
   list: {

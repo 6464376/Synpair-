@@ -294,7 +294,7 @@ export default memo(() => {
               <Icon name="add-music" size={18} color={c.label3} />
               <Text size={12} color={c.label2}>还没有音源脚本，导入后即可使用</Text>
             </View>
-          )}
+            )}
 
         <View style={styles.footer}>
           <SoftButton

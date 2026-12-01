@@ -124,9 +124,15 @@ export interface ColorPickerProps {
   /** 松手后回调（用于落地到设置，避免高频写） */
   onChangeComplete?: (hex: string) => void
   height?: number
+  /**
+   * 是否响应手势。默认 false：
+   * 设置页是上下滚动的列表，调色盘如果一直吃手指，用户想往下滑时会被它拦下来
+   * 顺手改了颜色（这就是「拖动取色太容易误触」）。默认锁住，点一下面板显式开启。
+   */
+  enabled?: boolean
 }
 
-export default memo(({ color, onChange, onChangeComplete, height = 168 }: ColorPickerProps) => {
+export default memo(({ color, onChange, onChangeComplete, height = 168, enabled = false }: ColorPickerProps) => {
   const [hsv, setHsv] = useState<[number, number, number]>(() => hexToHsv(color))
   const [panelW, setPanelW] = useState(0)
   const [hueW, setHueW] = useState(0)
@@ -174,10 +180,10 @@ export default memo(({ color, onChange, onChangeComplete, height = 168 }: ColorP
       <View
         style={[styles.panel, { height, backgroundColor: pure }]}
         onLayout={e => { setPanelW(e.nativeEvent.layout.width) }}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
+        onStartShouldSetResponder={() => enabled}
+        onMoveShouldSetResponder={() => enabled}
         onResponderTerminationRequest={() => false}
-        onResponderGrant={e => { handlePanel(e, true) }}
+        onResponderGrant={e => { if (enabled) handlePanel(e, true) }}
         onResponderMove={e => { handlePanel(e, false) }}
         onResponderRelease={e => { handlePanel(e, true) }}
       >
@@ -200,10 +206,10 @@ export default memo(({ color, onChange, onChangeComplete, height = 168 }: ColorP
       <View
         style={styles.hueBar}
         onLayout={e => { setHueW(e.nativeEvent.layout.width) }}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
+        onStartShouldSetResponder={() => enabled}
+        onMoveShouldSetResponder={() => enabled}
         onResponderTerminationRequest={() => false}
-        onResponderGrant={e => { handleHue(e, true) }}
+        onResponderGrant={e => { if (enabled) handleHue(e, true) }}
         onResponderMove={e => { handleHue(e, false) }}
         onResponderRelease={e => { handleHue(e, true) }}
       >

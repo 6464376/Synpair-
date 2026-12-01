@@ -10,6 +10,8 @@ import { useI18n } from '@/lang'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
 
 type FlatListType = FlatListProps<ListInfoItem>
 
@@ -36,6 +38,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const [status, setStatus] = useState<Status>('idle')
   const { onLayout, width } = useLayout()
   const theme = useTheme()
+  const bottomScrollPadding = useBottomScrollPadding()
   // console.log('render songlist')
 
   useImperativeHandle(ref, () => ({
@@ -153,6 +156,9 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
                 key={String(rowInfo.num)}
                 ref={flatListRef}
                 style={styles.list}
+                contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
+                onScroll={e => { reportScroll(e.nativeEvent.contentOffset.y) }}
+                scrollEventThrottle={32}
                 columnWrapperStyle={{ justifyContent: 'space-evenly' }}
                 numColumns={rowInfo.num}
                 data={list}

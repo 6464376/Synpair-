@@ -551,24 +551,45 @@ const matchInfo = (scriptInfo: string) => {
 
   return infos as Record<keyof typeof INFO_NAMES, string>
 }
-export const addUserApi = async(script: string): Promise<LX.UserApi.UserApiInfo> => {
+/**
+ * 导入音源脚本。
+ * @param script 脚本内容
+ * @param options.replaceId 传入则以「原地升级」的方式覆盖这个 id 的旧脚本（自动更新用），
+ *                          不传则是新增一条。
+ * @param options.updateUrl 记录这个脚本的更新地址，之后自动检查更新都从这里拉。
+ */
+export const addUserApi = async(script: string, options: { replaceId?: string, updateUrl?: string } = {}): Promise<LX.UserApi.UserApiInfo> => {
   const result = /^\/\*[\S|\s]+?\*\//.exec(script)
   if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
 
   let scriptInfo = matchInfo(result[0])
 
   scriptInfo.name ||= `user_api_${new Date().toLocaleString()}`
+
+  const replaceIndex = options.replaceId ? userApis.findIndex(api => api.id === options.replaceId) : -1
+  const old = replaceIndex > -1 ? userApis[replaceIndex] : undefined
   const apiInfo: LX.UserApi.UserApiInfo = {
-    id: `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}`,
+    // 原地升级时沿用旧 id，避免出现「同名两条音源」
+    id: old?.id ?? `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}`,
     ...scriptInfo,
-    allowShowUpdateAlert: true,
+    allowShowUpdateAlert: old?.allowShowUpdateAlert ?? true,
+    updateUrl: options.updateUrl ?? old?.updateUrl ?? '',
   }
-  userApis.push(apiInfo)
+  if (old) userApis.splice(replaceIndex, 1, apiInfo)
+  else userApis.push(apiInfo)
   await saveDataMultiple([
     [userApiPrefix, userApis],
     [`${userApiPrefix}${apiInfo.id}`, script],
   ])
   return apiInfo
+}
+
+/** 只改更新地址，不动脚本 */
+export const setUserApiUpdateUrl = async(id: string, updateUrl: string) => {
+  const target = userApis.find(api => api.id === id)
+  if (!target) return
+  target.updateUrl = updateUrl
+  await saveData(userApiPrefix, userApis)
 }
 export const removeUserApi = async(ids: string[]) => {
   if (!userApis) return []

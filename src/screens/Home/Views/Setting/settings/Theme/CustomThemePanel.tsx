@@ -5,6 +5,7 @@ import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import ColorPicker from '@/components/common/ColorPicker'
 import { useParallaxColors } from '@/theme/parallaxColors'
+import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { createStyle, toast } from '@/utils/tools'
@@ -20,8 +21,8 @@ import { openImageGallery } from '@/utils/nativeModules/utils'
  *
  * 所有设置都写进 LX.AppSetting，useParallaxColors() / PageContent 会实时读取：
  *  - 主色：可拖拽 HSV 调色盘 + 预设色块 + 手动 HEX，实时预览
- *  - 主色透明度、玻璃质感强度（折叠）
- *  - 背景图片：系统文件 / 手机相册 二选一，图片明显程度可调（折叠）
+ *  - 主色透明度、玻璃质感强度
+ *  - 背景图片：系统文件 / 手机相册 二选一，图片明显程度可调
  */
 
 const PRESETS = [
@@ -39,13 +40,15 @@ const DEFAULT = {
 
 export default memo(() => {
   const c = useParallaxColors()
-  const accent = (useSettingValue('theme.customAccent') as string) || DEFAULT.accent
+  const theme = useTheme()
+  const accent = useSettingValue('theme.customAccent') || DEFAULT.accent
   const accentAlpha = Number(useSettingValue('theme.customAccentAlpha') ?? DEFAULT.accentAlpha)
   const glassIntensity = Number(useSettingValue('theme.glassIntensity') ?? DEFAULT.glassIntensity)
-  const bgImage = (useSettingValue('theme.customBgImage') as string) || ''
+  const bgImage = useSettingValue('theme.customBgImage') || ''
   const bgOpacity = Number(useSettingValue('theme.customBgOpacity') ?? DEFAULT.bgOpacity)
 
   const [hexInput, setHexInput] = useState(accent)
+  const [pickerArmed, setPickerArmed] = useState(false)
   const [picking, setPicking] = useState(false)
   const applyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -176,7 +179,11 @@ export default memo(() => {
         </View>
       </View>
 
-      <View style={styles.group}>
+      <FoldSection
+        title="主题配色"
+        desc={`当前 ${accent.toUpperCase()} · 预设色 / 拖动取色 / HEX`}
+        dot={accent}
+      >
         <Text size={11.5} color={c.label3} style={styles.groupTitle}>预设颜色</Text>
         <View style={styles.presetGrid}>
           {PRESETS.map(color => {
@@ -197,11 +204,41 @@ export default memo(() => {
         </View>
 
         <Text size={11.5} color={c.label3} style={styles.groupTitle}>拖动取色</Text>
-        <ColorPicker
-          color={accent}
-          onChange={handlePickerChange}
-          onChangeComplete={handlePickerComplete}
-        />
+        {/* 默认锁住：以前调色盘一直吃手指，想往下滑页面会误改颜色。
+            现在要先点一下开启「取色模式」，取完点「完成」退出，滚动就恢复正常。 */}
+        <View style={styles.pickerWrap}>
+          <ColorPicker
+            color={accent}
+            onChange={handlePickerChange}
+            onChangeComplete={handlePickerComplete}
+            enabled={pickerArmed}
+          />
+          {!pickerArmed
+            ? (
+                <TouchableOpacity
+                  style={[styles.pickerMask, { backgroundColor: theme.isDark ? 'rgba(20,16,28,0.45)' : 'rgba(255,255,255,0.55)' }]}
+                  activeOpacity={0.8}
+                  onPress={() => { setPickerArmed(true) }}
+                >
+                  <View style={[styles.pickerMaskPill, { backgroundColor: c.glassStrong, borderColor: c.glassBorderSoft }]}>
+                    <Icon name="color-palette" size={13} color={c.accentText} />
+                    <Text size={11.5} color={c.label} style={styles.pickerMaskText}>点一下开启取色</Text>
+                  </View>
+                </TouchableOpacity>
+              )
+            : null}
+        </View>
+        {pickerArmed
+          ? (
+              <TouchableOpacity
+                style={[styles.pickerDone, { backgroundColor: c.accentSoft }]}
+                activeOpacity={0.7}
+                onPress={() => { setPickerArmed(false) }}
+              >
+                <Text size={12} color={c.accentText} style={styles.pickerDoneText}>完成取色</Text>
+              </TouchableOpacity>
+            )
+          : null}
 
         <View style={[styles.hexRow, { backgroundColor: c.fill }]}>
           <View style={[styles.hexDot, { backgroundColor: accent }]} />
@@ -219,7 +256,7 @@ export default memo(() => {
             <Text size={11.5} color="#fff" style={styles.hexBtnText}>应用</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </FoldSection>
 
       <FoldSection
         title="透明度与玻璃质感"
@@ -302,6 +339,39 @@ export default memo(() => {
 })
 
 const styles = createStyle({
+  pickerWrap: {
+    position: 'relative',
+  },
+  pickerMask: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerMaskPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  pickerMaskText: {
+    fontWeight: '700',
+  },
+  pickerDone: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    height: 30,
+    paddingHorizontal: 14,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerDoneText: {
+    fontWeight: '700',
+  },
   preview: {
     borderRadius: 18,
     borderWidth: 1,
@@ -354,9 +424,6 @@ const styles = createStyle({
   miniGlass: {
     borderWidth: StyleSheet.hairlineWidth,
   },
-  group: {
-    marginTop: 10,
-  },
   groupTitle: {
     fontWeight: '700',
     letterSpacing: 0.6,
@@ -366,16 +433,21 @@ const styles = createStyle({
   presetGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 9,
+    gap: 11,
     marginBottom: 4,
   },
   preset: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#1A2540',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
+    elevation: 2,
   },
   hexRow: {
     flexDirection: 'row',

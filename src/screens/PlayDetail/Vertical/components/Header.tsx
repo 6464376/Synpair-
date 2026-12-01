@@ -36,7 +36,7 @@ export default memo(() => {
           accessibilityLabel="返回"
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Icon name="chevron-right" size={16} color={c.label2} style={styles.rotate} />
+          <Icon name="chevron-left-2" size={15} color={c.accentText} />
         </TouchableOpacity>
         <View style={{ flex: 1 }} />
       </View>
@@ -59,8 +59,5 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  rotate: {
-    transform: [{ rotate: '180deg' }],
   },
 })

@@ -16,6 +16,8 @@ type SourceSelectorCommonType = _SourceSelectorType<Sources>
 export interface SourceSelectorProps {
   onSourceChange: SourceSelectorCommonProps['onSourceChange']
   style?: ViewStyle
+  /** 展开成一排可点的音源胶囊（现在就听用这个，少一次下拉选择） */
+  expandable?: boolean
 }
 
 export interface SourceSelectorType {
@@ -23,7 +25,7 @@ export interface SourceSelectorType {
 }
 
 /** 歌单音源选择：包成胶囊，替换洛雪原生的裸文字下拉 */
-export default forwardRef<SourceSelectorType, SourceSelectorProps>(({ style, onSourceChange }, ref) => {
+export default forwardRef<SourceSelectorType, SourceSelectorProps>(({ style, onSourceChange, expandable }, ref) => {
   const sourceSelectorRef = useRef<SourceSelectorCommonType>(null)
   const c = useParallaxColors()
 
@@ -36,8 +38,14 @@ export default forwardRef<SourceSelectorType, SourceSelectorProps>(({ style, onS
 
   return (
     <View style={StyleSheet.compose(styles.selector, style)}>
-      <View style={[styles.pill, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
-        <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} center fontSize={12.5} />
+      <View style={[expandable ? styles.plain : styles.pill, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
+        <SourceSelector
+          ref={sourceSelectorRef}
+          onSourceChange={onSourceChange}
+          center
+          expandable={expandable}
+          fontSize={12.5}
+        />
       </View>
     </View>
   )
@@ -50,6 +58,12 @@ const styles = createStyle({
   pill: {
     height: 34,
     borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
+  plain: {
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
     justifyContent: 'center',

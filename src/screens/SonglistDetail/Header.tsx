@@ -11,8 +11,11 @@ import Image from '@/components/common/Image'
 import { useListInfo } from './state'
 import { useAnimateOnecNumber } from '@/utils/hooks/useAnimateNumber'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { useHorizontalMode } from '@/utils/hooks'
 
 const IMAGE_WIDTH = scaleSizeW(78)
+/** 横屏/平板：封面放大，别让 78px 的小图孤零零挂在一大片空白里 */
+const IMAGE_WIDTH_LANDSCAPE = scaleSizeW(132)
 
 const CountText = memo(({ count }: { count: string }) => {
   const [animFade] = useAnimateOnecNumber(0, 1, 250, false)
@@ -38,6 +41,8 @@ const Pic = ({ componentId, playCount, imgUrl }: {
   const [pic, setPic] = useState(imgUrl)
   const [animated, setAnimated] = useState(false)
   const info = useListInfo()
+  const isHorizontalMode = useHorizontalMode()
+  const imageWidth = isHorizontalMode ? IMAGE_WIDTH_LANDSCAPE : IMAGE_WIDTH
   useEffect(() => {
     if (animated) setPic(imgUrl)
   }, [imgUrl, animated])
@@ -47,7 +52,7 @@ const Pic = ({ componentId, playCount, imgUrl }: {
   })
 
   return (
-    <View style={{ ...styles.listItemImg, width: IMAGE_WIDTH, height: IMAGE_WIDTH }}>
+    <View style={{ ...styles.listItemImg, width: imageWidth, height: imageWidth }}>
       <Image nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_to_${info.id}`} url={pic} style={{ flex: 1, borderRadius: 18 }} />
       {
         playCount && animated ? <CountText count={playCount} /> : null
@@ -74,6 +79,7 @@ export default forwardRef<HeaderType, HeaderProps>(({ componentId }: { component
   const statusBarHeight = useStatusbarHeight()
   const theme = useTheme()
   const info = useListInfo()
+  const isHorizontalMode = useHorizontalMode()
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({ name: '', desc: '', playCount: '', imgUrl: info.img })
 
   useImperativeHandle(ref, () => ({
@@ -83,7 +89,7 @@ export default forwardRef<HeaderType, HeaderProps>(({ componentId }: { component
   }), [])
 
   return (
-    <View style={{ ...styles.container, paddingTop: statusBarHeight }}>
+    <View style={{ ...styles.container, paddingTop: isHorizontalMode ? 14 : statusBarHeight }}>
       <View style={{ flexDirection: 'row', flexGrow: 0, flexShrink: 0, paddingHorizontal: 15, paddingTop: 6, paddingBottom: 10 }}>
         <Pic componentId={componentId} playCount={detailInfo.playCount} imgUrl={detailInfo.imgUrl} />
         <View style={{ flexDirection: 'column', flexGrow: 1, flexShrink: 1, paddingLeft: 12 }} nativeID={NAV_SHEAR_NATIVE_IDS.songlistDetail_title}>

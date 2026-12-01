@@ -54,14 +54,15 @@ export default ({ onOpenSettings }: { onOpenSettings: () => void }) => {
         <Icon name="list-order" color={c.label2} size={22} />
       </TouchableOpacity>
       <SideBtn icon="prevMusic" size={30} onPress={() => { void playPrev() }} />
+      {/* 居中播放/暂停键 */}
       <TouchableOpacity
-        style={[styles.playBtn, { backgroundColor: '#FFFFFF', borderColor: c.label }]}
+        style={[styles.playBtn, { backgroundColor: c.accent }]}
         activeOpacity={0.7}
-        onPress={togglePlay}
+        onPress={() => { togglePlay() }}
         accessibilityRole="button"
         accessibilityLabel={isPlay ? '暂停' : '播放'}
       >
-        <Icon name={isPlay ? 'pause' : 'play'} color={c.label} size={26} style={isPlay ? undefined : styles.playIcon} />
+        <Icon name={isPlay ? 'pause' : 'play'} color="#fff" size={26} />
       </TouchableOpacity>
       <SideBtn icon="nextMusic" size={30} onPress={() => { void playNext() }} />
       {/* 右侧这颗现在是「播放设置」，里面已经合并了原来的「更多」，用 ⋮ 更好认 */}
@@ -86,19 +87,15 @@ const styles = createStyle({
     justifyContent: 'center',
   },
   playBtn: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    borderWidth: 1.5,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#1E2A44',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 14,
-    elevation: 8,
-  },
-  playIcon: {
-    marginLeft: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowColor: '#000',
+    elevation: 4,
   },
 })

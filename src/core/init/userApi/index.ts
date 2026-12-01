@@ -1,10 +1,10 @@
 import { type InitParams, onScriptAction, sendAction, type ResponseParams, type UpdateInfoParams, type RequestParams } from '@/utils/nativeModules/userApi'
-import { log, setUserApiList, setUserApiStatus } from '@/core/userApi'
+import { checkUserApiUpdate, log, setUserApiList, setUserApiStatus, setUserApiUpdateAddress } from '@/core/userApi'
 import settingState from '@/store/setting/state'
 import BackgroundTimer from 'react-native-background-timer'
 import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
-import { confirmDialog, openUrl, tipDialog } from '@/utils/tools'
+import { confirmDialog, openUrl, tipDialog, toast } from '@/utils/tools'
 
 
 export default async(setting: LX.AppSetting) => {
@@ -195,27 +195,58 @@ export default async(setting: LX.AppSetting) => {
     }
     if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](status)
   }
-  const showUpdateAlert = ({ name, log, updateUrl }: UpdateInfoParams) => {
-    if (updateUrl) {
-      void confirmDialog({
-        message: `${global.i18n.t('user_api_update_alert', { name })}\n${log}`,
-        // selection: true,
-        // showCancel: true,
-        confirmButtonText: global.i18n.t('user_api_update_alert_open_url'),
-        cancelButtonText: global.i18n.t('close'),
-      }).then(confirm => {
-        if (!confirm) return
-        setTimeout(() => {
-          void openUrl(updateUrl)
-        }, 300)
-      })
-    } else {
+  /**
+   * 音源脚本自己报的更新提醒（脚本里调 lx.utils.updateAlert(name, log, updateUrl)）。
+   *
+   * 以前只能「打开链接」让用户自己去下载、再手动导入。现在带地址时直接
+   * 从这里拉脚本 → 原地覆盖同一个音源 → 正在用就热重载，全程不用离开 App；
+   * 拉不到（页面改版 / 断网）才退回打开发布页。
+   */
+  const showUpdateAlert = ({ name, log: alertLog, updateUrl }: UpdateInfoParams) => {
+    const body = `${global.i18n.t('user_api_update_alert', { name })}\n${alertLog}`
+    if (!updateUrl) {
       void tipDialog({
-        message: `${global.i18n.t('user_api_update_alert', { name })}\n${log}`,
-        // selection: true,
+        message: body,
         btnText: global.i18n.t('ok'),
       })
+      return
     }
+    void confirmDialog({
+      title: '音源有更新',
+      message: `${body}\n\n可以直接按这个地址自动更新：会覆盖当前音源，不会多出一条重复的音源。`,
+      confirmButtonText: '立即更新',
+      cancelButtonText: '稍后',
+    }).then(confirm => {
+      if (!confirm) return
+      void (async() => {
+        const list = await getUserApiList().catch(() => [])
+        const activeId = settingState.setting['common.apiSource']
+        // 提醒一般来自正在跑的音源；实在找不到就按名字匹配
+        const target = list.find(item => item.id === activeId) ?? list.find(item => item.name === name)
+        if (!target) {
+          void openUrl(updateUrl)
+          return
+        }
+        toast('正在下载新版本音源…')
+        // 记住这个地址，之后每次启动也能自动检查更新
+        await setUserApiUpdateAddress(target.id, updateUrl)
+        const result = await checkUserApiUpdate(
+          { ...target, updateUrl },
+          { notify: false, force: true },
+        )
+        if (result.status === 'updated') {
+          toast(`音源「${name}」已更新到 ${result.version ?? '最新版本'}`, 'long')
+          return
+        }
+        void confirmDialog({
+          message: `自动更新没成功：${result.message ?? '网络异常'}\n要打开发布页手动下载吗？`,
+          confirmButtonText: '打开发布页',
+          cancelButtonText: '取消',
+        }).then(open => {
+          if (open) void openUrl(updateUrl)
+        })
+      })()
+    })
   }
 
   onScriptAction((event) => {
@@ -241,7 +272,7 @@ export default async(setting: LX.AppSetting) => {
         switch ((event as unknown as { type: keyof typeof log }).type) {
           case 'log':
           case 'info':
-            log.info((event as unknown as { log: string }).log)
+            // 普通脚本日志是流水账，不再记录
             break
           case 'error':
             log.error((event as unknown as { log: string }).log)

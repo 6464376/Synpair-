@@ -150,6 +150,9 @@ export default memo(() => {
       <View style={styles.previewWrap}>
         <Preview />
       </View>
+      <Block>
+        <Note>预览背景的毛玻璃与迷你控制栏、底部 Dock 共用一套参数：模糊强度 / 玻璃颜色在「外观 → 玻璃外观」里调，改一次三处同时生效。</Note>
+      </Block>
 
       <Section title="开关">
         <CheckBox check={enable} label="显示桌面歌词" onChange={handleEnable} />

@@ -40,8 +40,6 @@ const run = async(targets: ListItem[], myToken: number) => {
         const first = done.values().next().value
         if (first) done.delete(first)
       }
-      const info = 'progress' in item ? item.metadata.musicInfo : item
-      log.lyric(`预加载歌词成功：${info.name} - ${info.singer}`)
     } catch (err: any) {
       const info = 'progress' in item ? item.metadata.musicInfo : item
       log.lyricWarn(`预加载歌词失败：${info.name} ${err?.message ?? err}`)
@@ -85,6 +83,5 @@ export const preloadLyrics = (musicInfo: ListItem | null, listId: string | null)
   }
 
   if (!targets.length) return
-  log.lyric(`开始歌词预加载：${targets.length} 首`)
   void run(targets, myToken)
 }

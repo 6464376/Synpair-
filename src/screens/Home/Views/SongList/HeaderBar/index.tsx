@@ -48,7 +48,10 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSortChange, onTagC
       </View>
       <View style={styles.row2}>
         <Tag ref={tagRef} onTagChange={onTagChange} />
-        <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} />
+      </View>
+      {/* 音源单独一行、直接铺开：点一下就能换平台，不用再点开下拉 */}
+      <View style={styles.sourceRow}>
+        <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} expandable />
       </View>
     </View>
   )
@@ -70,6 +73,10 @@ const styles = createStyle({
   sortWrap: {
     flex: 1,
     flexShrink: 1,
+  },
+  sourceRow: {
+    paddingHorizontal: 15,
+    paddingTop: 8,
   },
   row2: {
     flexDirection: 'row',

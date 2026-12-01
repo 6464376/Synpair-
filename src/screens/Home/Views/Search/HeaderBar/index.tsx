@@ -1,12 +1,10 @@
-import { useRef, forwardRef, useImperativeHandle } from 'react'
+import { useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { StyleSheet, View } from 'react-native'
 
-import SourceSelector, {
-  type SourceSelectorType as _SourceSelectorType,
-  type SourceSelectorProps as _SourceSelectorProps,
-} from '@/components/SourceSelector'
 import SearchInput, { type SearchInputType, type SearchInputProps } from './SearchInput'
 import SearchTypeSelector from '../SearchTypeSelector'
+import SourceSegment from '@/components/common/SourceSegment'
+import { useSourceListI18n } from '@/components/SourceSelector'
 import { createStyle } from '@/utils/tools'
 import { Icon } from '@/components/common/Icon'
 import { useParallaxColors } from '@/theme/parallaxColors'
@@ -14,29 +12,31 @@ import { type Source as MusicSource } from '@/store/search/music/state'
 import { type Source as SonglistSource } from '@/store/search/songlist/state'
 
 type Sources = Readonly<Array<MusicSource | SonglistSource>>
-type SourceSelectorProps = _SourceSelectorProps<Sources>
-type SourceSelectorType = _SourceSelectorType<Sources>
 
 export interface HeaderBarProps {
-  onSourceChange: SourceSelectorProps['onSourceChange']
+  onSourceChange: (source: Sources[number]) => void
   onSearch: SearchInputProps['onSubmit']
 }
 
 export interface HeaderBarType {
-  setSourceList: SourceSelectorType['setSourceList']
+  setSourceList: (list: Sources, activeSource: Sources[number]) => void
   setText: SearchInputType['setText']
   blur: SearchInputType['blur']
 }
 
 
 export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onSearch }, ref) => {
-  const sourceSelectorRef = useRef<SourceSelectorType>(null)
   const searchInputRef = useRef<SearchInputType>(null)
   const c = useParallaxColors()
+  const [list, setList] = useState<Sources>([] as unknown as Sources)
+  const [source, setSource] = useState<Sources[number]>('kw')
+
+  const sourceList = useSourceListI18n(list)
 
   useImperativeHandle(ref, () => ({
     setSourceList(list, source) {
-      sourceSelectorRef.current?.setSourceList(list, source)
+      setList(list)
+      setSource(source)
     },
     setText(text) {
       searchInputRef.current?.setText(text)
@@ -61,12 +61,19 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onSe
           onTouchStart={() => {}}
         />
       </View>
-      {/* 第二行：类型分段 + 音源，一眼两件事，不额外占标题行 */}
+      {/* 第二行：类型分段（左，固定）+ 音源分段控件（右，均分、一眼看全、点一下切换） */}
       <View style={styles.optionsRow}>
         <SearchTypeSelector />
-        <View style={{ flex: 1 }} />
-        <View style={[styles.selectorPill, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
-          <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} center fontSize={12.5} />
+        <View style={styles.selectorPill}>
+          <SourceSegment
+            items={sourceList}
+            active={String(source)}
+            onChange={action => { onSourceChange(action as Sources[number]) }}
+            horizontalPadding={0}
+            fontSize={12}
+            height={28}
+            style={styles.segment}
+          />
         </View>
       </View>
     </View>
@@ -98,12 +105,14 @@ const styles = createStyle({
   optionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
   },
   selectorPill: {
-    height: 32,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
+    flex: 1,
     justifyContent: 'center',
+  },
+  segment: {
+    paddingTop: 0,
+    paddingBottom: 0,
   },
 })

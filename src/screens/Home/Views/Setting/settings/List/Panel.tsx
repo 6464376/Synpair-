@@ -1,5 +1,4 @@
 import { memo, useCallback } from 'react'
-import { View } from 'react-native'
 
 import Section from '../../components/Section'
 import { Block, Chips, Note } from '../../components/Controls'
@@ -21,7 +20,6 @@ export default memo(() => {
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
   const addLocation = useSettingValue('list.addMusicLocationType')
-
   const handleClickPlay = useCallback((next: boolean) => {
     updateSetting({ 'list.isClickPlayList': next })
   }, [])
@@ -55,6 +53,7 @@ export default memo(() => {
         <CheckBox check={isShowAlbumName} label="在歌曲下方显示专辑名" onChange={handleAlbumName} />
         <CheckBox check={isShowInterval} label="显示歌曲之间的分隔线" onChange={handleInterval} />
       </Section>
+
     </>
   )
 })

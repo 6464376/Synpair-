@@ -22,6 +22,8 @@ declare namespace LX {
       author: string
       homepage: string
       version: string
+      /** 更新地址（直链 .js 或发布页），有它才能自动检查更新 */
+      updateUrl?: string
       sources?: UserApiSources
     }
 

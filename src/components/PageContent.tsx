@@ -67,6 +67,38 @@ export default ({ children }: Props) => {
               )
             : null}
 
+        {/* 彩色光斑：给磨砂玻璃卡片提供可透出的色彩层次，否则玻璃就是一块白板。
+            必须在自定义背景/动态封面之上，否则会被盖住，玻璃又变回白板。
+            用带真实柔边渐隐的 PNG，而不是纯色圆，才有「光晕透过玻璃」的感觉 */}
+        <View style={[styles.glowLayer, wh]} pointerEvents="none">
+          <Image
+            source={require('@/resources/images/glow_blue.png')}
+            style={[styles.glow, styles.glowA, { opacity: theme.isDark ? 0.9 : 0.95 }]}
+            resizeMode="stretch"
+          />
+          <Image
+            source={require('@/resources/images/glow_violet.png')}
+            style={[styles.glow, styles.glowB, { opacity: theme.isDark ? 0.85 : 0.9 }]}
+            resizeMode="stretch"
+          />
+          <Image
+            source={require('@/resources/images/glow_cyan.png')}
+            style={[styles.glow, styles.glowC, { opacity: theme.isDark ? 0.8 : 0.85 }]}
+            resizeMode="stretch"
+          />
+          {/* 底部暖光 + 左下冷光：播放条和导航下方也有色彩可透 */}
+          <Image
+            source={require('@/resources/images/glow_rose.png')}
+            style={[styles.glow, styles.glowD, { opacity: theme.isDark ? 0.7 : 0.8 }]}
+            resizeMode="stretch"
+          />
+          <Image
+            source={require('@/resources/images/glow_blue.png')}
+            style={[styles.glow, styles.glowE, { opacity: theme.isDark ? 0.75 : 0.85 }]}
+            resizeMode="stretch"
+          />
+        </View>
+
         <View style={styles.content}>{children}</View>
       </View>
     </>
@@ -82,6 +114,46 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
+  },
+  glowLayer: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    overflow: 'hidden',
+  },
+  glow: {
+    position: 'absolute',
+    borderRadius: 999,
+  },
+  glowA: {
+    width: 440,
+    height: 440,
+    top: -120,
+    right: -140,
+  },
+  glowB: {
+    width: 400,
+    height: 400,
+    top: 170,
+    left: -170,
+  },
+  glowC: {
+    width: 480,
+    height: 480,
+    bottom: -30,
+    right: -180,
+  },
+  glowD: {
+    width: 400,
+    height: 400,
+    bottom: -110,
+    left: -60,
+  },
+  glowE: {
+    width: 360,
+    height: 360,
+    top: 40,
+    left: -60,
   },
   cover: {
     flex: 1,

@@ -1,7 +1,7 @@
 import { storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
 import defaultSetting from '@/config/defaultSetting'
 import { getData, removeData, saveData } from '@/plugins/storage'
-import migrateSetting from './migrateSetting'
+import { migrateOldSetting, migrateSetting } from './migrateSetting'
 import settingState from '@/store/setting/state'
 import { migrateMetaData, migrateListData } from './migrate'
 import { exitApp, tipDialog } from '@/utils/tools'
@@ -96,11 +96,14 @@ export const initSetting = async() => {
   let setting: Partial<LX.AppSetting> | null = await getData(storageDataPrefix.setting)
 
 
-  // try migrate setting before v1
-  if (!setting) {
+  // 已有配置：每次启动都按版本号跑一次「逐级迁移」，靠版本闸门保证只生效一次
+  // 只有从 v1 之前的旧存储升级时，才走 migrateOldSetting 那套字段搬家
+  if (setting) {
+    setting = migrateSetting(setting)
+  } else {
     const config = await getData<{ setting?: any }>(storageDataPrefixOld.setting)
     if (config != null) {
-      setting = migrateSetting(config)
+      setting = migrateOldSetting(config)
       try {
         await migrateListData()
         await migrateMetaData()

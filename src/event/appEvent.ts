@@ -201,6 +201,14 @@ export class AppEvent extends Event {
   selectSyncMode(mode: LX.Sync.ModeType) {
     this.emit('selectSyncMode', mode)
   }
+
+  /**
+   * 主页列表滚动方向上报：'up' 表示向上滑（内容往下看，收起悬浮条），
+   * 'down' 表示向下滑（内容往回看，展开悬浮条）
+   */
+  scrollDirection(direction: 'up' | 'down') {
+    this.emit('scrollDirection', direction)
+  }
 }
 
 

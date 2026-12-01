@@ -10,7 +10,6 @@ import {
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
-import Switch from '@/components/common/CheckBox/Switch'
 import { useTheme } from '@/store/theme/hook'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { clipboardWriteText, createStyle, requestStoragePermission, checkStoragePermissions, toast } from '@/utils/tools'
@@ -23,17 +22,18 @@ import {
   getExportDir,
   getLastExportLabel,
   getLogEntries,
-  isLogEnabled,
-  setLogEnabled,
   LOG_CATEGORIES,
   LOG_CATEGORY_LABELS,
   type LogCategory,
   type LogEntry,
 } from '@/utils/log'
+import { reportScroll } from '@/utils/scrollDirection'
+import { useBottomScrollPadding } from '@/utils/scrollPadding'
+import { formatSelfCheckReport, runSelfCheck, type SelfCheckResult } from '@/core/selfCheck'
 
 const MONO = 'monospace'
 
-const FILTERS: { id: 'all' | LogCategory, label: string }[] = [
+const FILTERS: Array<{ id: 'all' | LogCategory, label: string }> = [
   { id: 'all', label: '全部' },
   ...LOG_CATEGORIES.map(cat => ({ id: cat, label: LOG_CATEGORY_LABELS[cat] })),
 ]
@@ -51,15 +51,17 @@ const levelTint = (level: LogEntry['level'], isDark: boolean) => {
 export default memo(({ onBack }: { onBack: () => void }) => {
   const theme = useTheme()
   const c = useParallaxColors()
+  const bottomScrollPadding = useBottomScrollPadding()
 
   const [entries, setEntries] = useState<LogEntry[]>([])
-  const [enabled, setEnabled] = useState(isLogEnabled())
   const [filter, setFilter] = useState<FilterId>('all')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [lastExport, setLastExport] = useState(getLastExportLabel())
   const [exportDir, setExportDir] = useState(getExportDir())
+  const [checking, setChecking] = useState(false)
+  const [checkResult, setCheckResult] = useState<SelfCheckResult | null>(null)
 
   const reload = useCallback(async() => {
     const list = await getLogEntries()
@@ -86,13 +88,6 @@ export default memo(({ onBack }: { onBack: () => void }) => {
     })
     return result
   }, [entries])
-
-  const handleToggle = useCallback((next: boolean) => {
-    setEnabled(next)
-    void setLogEnabled(next).then(() => {
-      toast(next ? '开始记录运行日志' : '已暂停记录')
-    })
-  }, [])
 
   const handleCopyOne = useCallback((item: LogEntry) => {
     clipboardWriteText(`[${formatTime(item.time)}] ${item.level.toUpperCase()} ${categoryLabel(item.cat)}\n${item.msg}`)
@@ -148,6 +143,30 @@ export default memo(({ onBack }: { onBack: () => void }) => {
     toast('已复制文件夹路径，可在文件管理器中打开')
   }, [exportDir])
 
+  /** 整体自检：主动巡检设置、音源、存储、网络、日志，结果直接写进日志 */
+  const handleSelfCheck = useCallback(async() => {
+    if (checking) return
+    setChecking(true)
+    try {
+      const result = await runSelfCheck()
+      setCheckResult(result)
+      await reload()
+      if (result.errorCount) toast(`自检完成：发现 ${result.errorCount} 个异常`)
+      else if (result.warnCount) toast(`自检完成：${result.warnCount} 项需要留意`)
+      else toast('自检完成：一切正常')
+    } catch (err: any) {
+      toast(`自检失败：${err?.message ?? '请重试'}`)
+    } finally {
+      setChecking(false)
+    }
+  }, [checking, reload])
+
+  const handleCopyReport = useCallback(() => {
+    if (!checkResult) return
+    clipboardWriteText(formatSelfCheckReport(checkResult))
+    toast('自检结果已复制')
+  }, [checkResult])
+
   const handleClear = useCallback(() => {
     void clearLogs().then(() => {
       toast('日志已清空')
@@ -200,47 +219,47 @@ export default memo(({ onBack }: { onBack: () => void }) => {
       <View style={styles.hero}>
         <View style={styles.heroText}>
           <Text size={27} color={c.label} style={styles.heroTitle}>运行日志</Text>
-          <Text size={12} color={c.label2} style={styles.heroDesc}>音源 / 异常 / 流畅度，只保存在本机</Text>
+          <Text size={12} color={c.label2} style={styles.heroDesc}>只记软件、音源、功能这三类问题</Text>
         </View>
         <View style={[styles.heroTile, { backgroundColor: '#5A84E7' }]}>
           <Icon name="list-order" size={18} color="#fff" />
         </View>
       </View>
 
-      {/* 状态 + 唯一开关 */}
+      {/* 状态说明：现在没有开关，永远只记问题 */}
       <View style={[styles.card, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
         <View style={styles.statusRow}>
           <View style={styles.statusText}>
             <View style={styles.statusTitleLine}>
-              <View style={[styles.statusDot, { backgroundColor: enabled ? '#3FBF7F' : c.label3 }]} />
+              <View style={[styles.statusDot, { backgroundColor: '#3FBF7F' }]} />
               <Text size={14.5} color={c.label} style={styles.statusTitle}>
-                {enabled ? '正在记录运行日志' : '已暂停记录'}
+                只记录出问题的事
               </Text>
             </View>
             <Text size={11} color={c.label2} style={styles.statusDesc}>
-              {`共 ${entries.length} 条 · 异常 ${counts.bug} · 播放 ${counts.player} · 音源 ${counts.source} · 网络 ${counts.network} · 界面 ${counts.ui}`}
+              {`共 ${entries.length} 条 · 软件 ${counts.app} · 音源 ${counts.source} · 功能 ${counts.feature}`}
             </Text>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => { handleToggle(!enabled) }}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Switch
-              checked={enabled}
-              size={0.92}
-              tintColors={{ true: c.accent, false: c.switchOff }}
-            />
-          </TouchableOpacity>
         </View>
         <View style={[styles.hairline, { backgroundColor: c.separator }]} />
         <Text size={10.5} color={c.label3} style={styles.statusNote}>
-          按应用 / 播放 / 音源 / 网络 / 歌词 / 界面 / 存储 / 下载 / 设置 / 异常 / 流畅度分维度记录，出错时按对应分类筛出来反馈即可
+          启动完成、播放成功这类正常流程不记录。只留三类问题：软件（崩溃 / bug / 卡顿）、音源（播放失败 / 切换失败）、功能（下载、歌词、导入导出等失败）。闪退会在下次启动自动存到 Download/Synpair/logs
         </Text>
       </View>
 
       {/* 操作区 */}
       <View style={styles.actions}>
+        <TouchableOpacity
+          style={[styles.action, { backgroundColor: c.accent }]}
+          activeOpacity={0.6}
+          onPress={handleSelfCheck}
+          disabled={checking}
+        >
+          {checking
+            ? <ActivityIndicator size="small" color="#fff" />
+            : <Icon name="available_updates" size={13} color="#fff" />}
+          <Text size={12} color="#fff" style={styles.actionText}>{checking ? '自检中…' : '整体自检'}</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.action, { backgroundColor: c.accentSoft }]}
           activeOpacity={0.6}
@@ -273,6 +292,69 @@ export default memo(({ onBack }: { onBack: () => void }) => {
       <Text size={10.5} color={c.label3} style={styles.exportHint}>
         {`导出目录 ${exportDir} · 可选择全部或单个类别 · 每 7 天自动全量导出一次 · ${lastExport}`}
       </Text>
+
+      {/* 自检结果：只在跑过之后显示，异常/提醒逐条列出，可直接复制 */}
+      {checkResult
+        ? (
+            <View style={[styles.card, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft, marginBottom: 12 }]}>
+              <View style={styles.statusRow}>
+                <View style={styles.statusText}>
+                  <View style={styles.statusTitleLine}>
+                    <View
+                      style={[
+                        styles.statusDot,
+                        { backgroundColor: checkResult.errorCount ? '#E06A5F' : checkResult.warnCount ? '#E0A14F' : '#3FBF7F' },
+                      ]}
+                    />
+                    <Text size={14.5} color={c.label} style={styles.statusTitle}>
+                      {checkResult.errorCount
+                        ? `发现 ${checkResult.errorCount} 个异常`
+                        : checkResult.warnCount ? `${checkResult.warnCount} 项需要留意` : '一切正常'}
+                    </Text>
+                  </View>
+                  <Text size={11} color={c.label2} style={styles.statusDesc}>
+                    {`正常 ${checkResult.okCount} · 提醒 ${checkResult.warnCount} · 异常 ${checkResult.errorCount} · 耗时 ${checkResult.duration}ms`}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.copyBtn, { backgroundColor: c.fill }]}
+                  activeOpacity={0.6}
+                  onPress={handleCopyReport}
+                >
+                  <Text size={10.5} color={c.label2} style={styles.copyText}>复制结果</Text>
+                </TouchableOpacity>
+              </View>
+              {checkResult.items.filter(item => item.status !== 'ok').length
+                ? (
+                    <>
+                      <View style={[styles.hairline, { backgroundColor: c.separator }]} />
+                      {checkResult.items.filter(item => item.status !== 'ok').map(item => (
+                        <View key={item.id} style={styles.checkRow}>
+                          <View
+                            style={[
+                              styles.checkBadge,
+                              { backgroundColor: item.status === 'error' ? 'rgba(224,106,95,0.14)' : 'rgba(224,161,79,0.16)' },
+                            ]}
+                          >
+                            <Text size={9.5} color={item.status === 'error' ? '#C24B41' : '#9C6A16'} style={styles.checkBadgeText}>
+                              {item.status === 'error' ? '异常' : '提醒'}
+                            </Text>
+                          </View>
+                          <Text size={11.5} color={c.label2} style={styles.checkText}>
+                            {`${item.title}：${item.detail}`}
+                          </Text>
+                        </View>
+                      ))}
+                    </>
+                  )
+                : (
+                    <Text size={10.5} color={c.label3} style={styles.statusNote}>
+                      设置项、音源脚本、存储权限、网络、日志都检查过了，没发现问题。
+                    </Text>
+                  )}
+            </View>
+          )
+        : null}
 
       {/* 分类筛选：横向滑动，所有维度都能单独看 */}
       <View style={styles.filterBar}>
@@ -336,14 +418,16 @@ export default memo(({ onBack }: { onBack: () => void }) => {
                   <>
                     <Icon name="leaderboard" size={22} color={c.label3} />
                     <Text size={12} color={c.label3} style={styles.emptyText}>
-                      {enabled ? '还没有记录，正常使用一会儿再来看' : '记录已暂停，打开上面的开关开始记录'}
+                      还没有问题记录，说明这段时间一切正常
                     </Text>
                   </>
                 )}
           </View>
         )}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: bottomScrollPadding }]}
         showsVerticalScrollIndicator={false}
+        onScroll={e => { reportScroll(e.nativeEvent.contentOffset.y) }}
+        scrollEventThrottle={32}
         initialNumToRender={12}
         windowSize={7}
         removeClippedSubviews
@@ -357,7 +441,7 @@ export default memo(({ onBack }: { onBack: () => void }) => {
         accessibilityRole="button"
         accessibilityLabel="返回设置"
       >
-        <Icon name="back-2" size={15} color={c.accentText} />
+        <Icon name="chevron-left-2" size={15} color={c.accentText} />
       </TouchableOpacity>
     </View>
   )
@@ -403,7 +487,6 @@ const styles = createStyle({
   listContent: {
     paddingHorizontal: 16,
     paddingTop: 54,
-    paddingBottom: 40,
   },
   card: {
     borderRadius: 20,
@@ -448,11 +531,14 @@ const styles = createStyle({
   },
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginTop: 12,
   },
   action: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 0,
+    flexBasis: 96,
     height: 38,
     borderRadius: 12,
     flexDirection: 'row',
@@ -467,6 +553,25 @@ const styles = createStyle({
     marginTop: 9,
     marginLeft: 2,
     lineHeight: 15,
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingBottom: 9,
+  },
+  checkBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginTop: 1,
+  },
+  checkBadgeText: {
+    fontWeight: '700',
+  },
+  checkText: {
+    flex: 1,
+    lineHeight: 17,
   },
   filters: {
     flexDirection: 'row',
