@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
-import { GlassFrost } from './GlassBlur'
+import { GlassPanel } from './GlassBlur'
 import Text from './Text'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useTheme } from '@/store/theme/hook'
@@ -58,8 +58,7 @@ export default () => {
       ref={modalRef}
       bgHide
       keyHide
-      blur={false}
-      bgColor="rgba(38, 20, 34, 0.40)"
+      bgColor="rgba(38, 20, 34, 0.32)"
       onHide={() => { closeAppDialog('') }}
     >
       <View style={styles.center}>
@@ -67,7 +66,7 @@ export default () => {
           style={[styles.card, { backgroundColor: surface, borderColor: c.glassBorderSoft }]}
           onStartShouldSetResponder={() => true}
         >
-          <GlassFrost />
+          <GlassPanel />
           <View style={styles.textWrap}>
             {title
               ? <Text size={17} color={c.label} style={styles.title} numberOfLines={3}>{title}</Text>

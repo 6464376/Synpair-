@@ -438,41 +438,37 @@ export default () => {
         fontSize={13}
       />
 
-      {/* 编辑推荐：横向大横幅卡片，封面 + 标题 + 作者，点开进歌单 */}
+      {/* 编辑推荐：单张通栏大图卡片，标签在上方，大图下方压标题/作者，右下角半透明播放按钮 */}
       {recommend.length
-        ? (
-          <>
-            <SectionHead title="编辑推荐" />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.rail}
-              decelerationRate="fast"
-            >
-              {recommend.map(item => (
-                <TouchableOpacity
-                  key={item.id}
-                  activeOpacity={0.82}
-                  style={[styles.editorCard, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
-                  onPress={() => { handleOpenDetail(item) }}
-                >
-                  <Image
-                    url={item.img}
-                    nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${item.id}`}
-                    style={styles.editorCover}
-                  />
-                  <View style={styles.editorText}>
-                    <Text size={15} color={c.label} style={styles.editorTitle} numberOfLines={2}>{item.name}</Text>
-                    {item.author ? <Text size={12} color={c.label3} numberOfLines={1} style={styles.editorAuthor}>{item.author}</Text> : null}
-                  </View>
-                  <View style={[styles.editorPlay, { backgroundColor: c.accent }]}>
-                    <Icon name="play" size={16} color="#fff" />
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </>
-          )
+        ? (() => {
+            const item = recommend[0]
+            return (
+              <>
+                <View style={styles.heroLabelRow}>
+                  <Text size={13} color={c.accentText} style={styles.heroLabel}>编辑推荐</Text>
+                </View>
+                <View style={{ paddingHorizontal: PAGE_PADDING }}>
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    style={styles.heroCard}
+                    onPress={() => { handleOpenDetail(item) }}
+                  >
+                    <Image
+                      url={item.img}
+                      nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${item.id}`}
+                      style={styles.heroCover}
+                    />
+                    {/* 右下角半透明圆形播放按钮 */}
+                    <View style={styles.heroPlay}>
+                      <Icon name="play" size={18} color="#fff" />
+                    </View>
+                  </TouchableOpacity>
+                  <Text size={17} color={c.label} style={styles.heroTitle} numberOfLines={2}>{item.name}</Text>
+                  {item.author ? <Text size={12} color={c.label3} numberOfLines={1} style={styles.heroAuthor}>{item.author}</Text> : null}
+                </View>
+              </>
+            )
+          })()
         : null}
 
 
@@ -656,37 +652,47 @@ const styles = StyleSheet.create({
     marginTop: 7,
     fontWeight: '700',
   },
-  // 编辑推荐横幅卡片
-  editorCard: {
-    width: 300,
+  // 编辑推荐：单张通栏大图卡片，标签在上、图在中、标题作者在图下
+  heroLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
+    paddingHorizontal: PAGE_PADDING,
+    paddingTop: 18,
+    paddingBottom: 10,
   },
-  editorCover: {
-    width: 64,
-    height: 64,
-    borderRadius: 12,
-  },
-  editorText: {
-    flex: 1,
-  },
-  editorTitle: {
+  heroLabel: {
     fontWeight: '700',
-    lineHeight: 20,
   },
-  editorAuthor: {
-    marginTop: 5,
+  heroCard: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: 18,
+    overflow: 'hidden',
   },
-  editorPlay: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  heroCover: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 18,
+  },
+  heroTitle: {
+    fontWeight: '800',
+    letterSpacing: 0.2,
+    lineHeight: 24,
+    marginTop: 12,
+  },
+  heroAuthor: {
+    marginTop: 4,
+  },
+  heroPlay: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0,0,0,0.42)',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingLeft: 2,
   },
   emptyHint: {
     paddingHorizontal: PAGE_PADDING,

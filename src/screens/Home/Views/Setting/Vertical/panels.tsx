@@ -10,22 +10,17 @@ import IsEnableAudioOffload from '../settings/Player/IsEnableAudioOffload'
 import IsAutoCleanPlayedList from '../settings/Player/IsAutoCleanPlayedList'
 import SourceManagePanel from '../settings/Basic/SourceManagePanel'
 import NotificationButtons from '../settings/Player/NotificationButtons'
-import WidgetPanel from '../settings/Player/WidgetPanel'
-import Preload from '../settings/Player/Preload'
 import IsLyricWordByWord from '../settings/Player/IsLyricWordByWord'
 import IsSmoothWordLyric from '../settings/Player/IsSmoothWordLyric'
 import LrclibEnable from '../settings/Player/LrclibEnable'
 import IsShowSpectrum, { IsShowAmbientGlow, IsWaveProgressBar, IsZoomActiveLrc } from '../settings/Player/IsShowSpectrum'
 // 播放界面与歌词
-import IsAutoHidePlayBar from '../settings/Basic/IsAutoHidePlayBar'
-import IsAllowProgressBarSeek from '../settings/Basic/IsAllowProgressBarSeek'
 import PlayBarStyle from '../settings/Basic/PlayBarStyle'
 import IsShowBluetoothLyric from '../settings/Player/IsShowBluetoothLyric'
 import IsShowBluetoothFullLyric from '../settings/Player/IsShowBluetoothFullLyric'
 import IsShowNotificationImage from '../settings/Player/IsShowNotificationImage'
 import IsShowLyricTranslation from '../settings/Player/IsShowLyricTranslation'
 import IsShowLyricRoma from '../settings/Player/IsShowLyricRoma'
-import IsS2T from '../settings/Player/IsS2T'
 // 外观
 import AppearancePanel from '../settings/Theme/AppearancePanel'
 import GlassAppearancePanel from '../settings/Theme/GlassAppearancePanel'
@@ -33,12 +28,14 @@ import IsHomePageScroll from '../settings/Basic/IsHomePageScroll'
 import IsUseSystemFileSelector from '../settings/Basic/IsUseSystemFileSelector'
 import IsAlwaysKeepStatusbarHeight from '../settings/Basic/IsAlwaysKeepStatusbarHeight'
 import SplashSlogan from '../settings/Basic/SplashSlogan'
+import SplashSloganBottom from '../settings/Basic/SplashSloganBottom'
+import SplashSloganSpeed from '../settings/Basic/SplashSloganSpeed'
+import SplashSloganBg from '../settings/Basic/SplashSloganBg'
 import SloganEditorPage from '../settings/Basic/SloganEditorPage'
-// 散项（抽屉方向 / 分享方式 / 播放条间距 / 返回·退出按钮 / 玻璃模糊模式）
+// 散项（抽屉方向 / 分享方式 / 返回·退出按钮 / 玻璃模糊模式）
 import {
   DrawerLayoutPosition,
   ShareType,
-  PlayBarBottomGap,
   NavButtons,
   GlassBlurMode,
 } from '../settings/Basic/MiscOptions'
@@ -49,6 +46,7 @@ import ListPanel from '../settings/List/Panel'
 import IsShowHotSearch from '../settings/Search/IsShowHotSearch'
 import IsShowHistorySearch from '../settings/Search/IsShowHistorySearch'
 // 数据
+import DataSyncPanel from '../settings/Sync/DataSyncPanel'
 import GitHubPanel from '../settings/Sync/GitHubPanel'
 import StoragePanel from '../settings/Storage/Panel'
 import VersionPanel from '../settings/Version'
@@ -60,7 +58,6 @@ export type PanelId =
   | 'player_behavior'
   | 'ui_lyric'
   | 'source_manage'
-  | 'widget'
   | 'appearance'
   | 'glass'
   | 'layout'
@@ -68,6 +65,7 @@ export type PanelId =
   | 'splash'
   | 'list_search'
   | 'sync'
+  | 'sync_github'
   | 'storage'
   | 'other'
   | 'about'
@@ -129,14 +127,6 @@ export const PANEL_GROUPS: PanelGroup[] = [
         icon: 'add-music',
         color: '#45B8A6',
       },
-      {
-        id: 'widget',
-        title: '桌面组件',
-        desc: '迷你卡通样式 · 按钮',
-        intro: '桌面上的小卡片：显示封面与歌名，左右两颗按钮可以换成上一首 / 下一首 / 快进等，长按组件可拉伸大小。',
-        icon: 'play-outline',
-        color: '#5E9CD4',
-      },
     ],
   },
   {
@@ -197,11 +187,19 @@ export const PANEL_GROUPS: PanelGroup[] = [
       },
       {
         id: 'sync',
-        title: '歌单同步',
-        desc: 'GitHub 仓库 · 选择同步内容',
-        intro: '把歌单同步到自己的 GitHub 仓库。点「立即同步」会先让你勾选要同步的内容，确认后才开始。',
+        title: '数据同步',
+        desc: '局域网服务端 · 连接码 · 历史地址',
+        intro: 'LX Music 原版的设备间同步。填写服务端地址后启用，可在同一局域网下同步歌单、不喜欢的歌曲与设置，首次连接需输入连接码。',
         icon: 'available_updates',
         color: '#9878D6',
+      },
+      {
+        id: 'sync_github',
+        title: 'GitHub 同步',
+        desc: 'GitHub 仓库 · 选择同步内容',
+        intro: '把歌单同步到自己的 GitHub 仓库。点「立即同步」会先让你勾选要同步的内容，确认后才开始；点「检查云端」看仓库有没有新改动；「每天自动检查」会定时对比，有差异再提示，不会自动覆盖本机。',
+        icon: 'download-2',
+        color: '#5E9CD4',
       },
     ],
   },
@@ -271,15 +269,11 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
       return (
         <>
           <Section title="播放条">
-            <IsAutoHidePlayBar />
             <PlayBarStyle />
-            <IsAllowProgressBarSeek />
-            <PlayBarBottomGap />
           </Section>
           <Section title="歌词显示">
             <IsShowLyricTranslation />
             <IsShowLyricRoma />
-            <IsS2T />
             <LrclibEnable />
             <IsLyricWordByWord />
             <IsSmoothWordLyric />
@@ -298,9 +292,6 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
             <IsShowBluetoothLyric />
             <IsShowBluetoothFullLyric />
           </Section>
-          <Section title="预加载">
-            <Preload />
-          </Section>
         </>
       )
     case 'source_manage':
@@ -312,8 +303,6 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
           </Block>
         </>
       )
-    case 'widget':
-      return <WidgetPanel />
     case 'appearance':
       return <AppearancePanel />
     case 'glass':
@@ -357,6 +346,9 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
         <>
           <Section title="开屏页">
             <SplashSlogan />
+            <SplashSloganBottom />
+            <SplashSloganSpeed />
+            <SplashSloganBg />
           </Section>
           <Section title="文案编辑">
             <SloganEditorPage />
@@ -374,6 +366,8 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
         </>
       )
     case 'sync':
+      return <DataSyncPanel />
+    case 'sync_github':
       return <GitHubPanel />
     case 'storage':
       return <StoragePanel />

@@ -8,7 +8,12 @@ import { useParallaxColors } from '@/theme/parallaxColors'
 import playerState from '@/store/player/state'
 import { showMiniSheet } from '@/core/miniSheet'
 
-const SideBtn = ({ icon, onPress, size = 26, color }: { icon: string, onPress: () => void, size?: number, color?: string }) => {
+const SideBtn = ({ icon, onPress, size = 26, color }: {
+  icon: string
+  onPress: () => void
+  size?: number
+  color?: string
+}) => {
   const c = useParallaxColors()
   return (
     <TouchableOpacity style={styles.sideBtn} activeOpacity={0.5} onPress={onPress} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -43,6 +48,13 @@ const useQueue = () => {
   }
 }
 
+/**
+ * 底部「播放和切歌」行：只放 5 颗，宽松排布。
+ *
+ * 之前一行硬塞 6 颗（播放模式 + 队列 + 上一首 + 播放 + 下一首 + 设置），
+ * 图标挨得太紧。现在播放模式移到上方功能行的「更多」菜单第一项
+ * （点开就是完整模式选择面板），这一行只保留播放/切歌相关操作。
+ */
 export default ({ onOpenSettings }: { onOpenSettings: () => void }) => {
   const c = useParallaxColors()
   const isPlay = useIsPlay()
@@ -51,9 +63,9 @@ export default ({ onOpenSettings }: { onOpenSettings: () => void }) => {
   return (
     <View style={styles.container}>
       <TouchableOpacity style={styles.sideBtn} activeOpacity={0.5} onPress={showQueue} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Icon name="list-order" color={c.label2} size={22} />
+        <Icon name="list-order" color={c.label2} size={23} />
       </TouchableOpacity>
-      <SideBtn icon="prevMusic" size={30} onPress={() => { void playPrev() }} />
+      <SideBtn icon="prevMusic" size={31} onPress={() => { void playPrev() }} />
       {/* 居中播放/暂停键 */}
       <TouchableOpacity
         style={[styles.playBtn, { backgroundColor: c.accent }]}
@@ -64,8 +76,8 @@ export default ({ onOpenSettings }: { onOpenSettings: () => void }) => {
       >
         <Icon name={isPlay ? 'pause' : 'play'} color="#fff" size={26} />
       </TouchableOpacity>
-      <SideBtn icon="nextMusic" size={30} onPress={() => { void playNext() }} />
-      {/* 右侧这颗现在是「播放设置」，里面已经合并了原来的「更多」，用 ⋮ 更好认 */}
+      <SideBtn icon="nextMusic" size={31} onPress={() => { void playNext() }} />
+      {/* 右侧这颗是「播放设置」，里面已经合并了原来的「更多」 */}
       <SideBtn icon="dots-vertical" size={24} onPress={onOpenSettings} color={c.label2} />
     </View>
   )
@@ -76,20 +88,20 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
+    paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 6,
+    paddingBottom: 8,
   },
   sideBtn: {
-    width: 44,
-    height: 44,
+    width: 46,
+    height: 46,
     alignItems: 'center',
     justifyContent: 'center',
   },
   playBtn: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 62,
+    height: 62,
+    borderRadius: 31,
     alignItems: 'center',
     justifyContent: 'center',
     shadowOffset: { width: 0, height: 4 },

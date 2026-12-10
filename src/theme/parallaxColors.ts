@@ -59,6 +59,8 @@ export interface ParallaxColors {
 /** 与 theme/themes/themes.ts 首个主题 c-primary (rgb(90, 132, 231)) 保持一致 */
 export const BRAND_ACCENT = '#5A84E7'
 export const BRAND_ACCENT_DARK = '#8FAFFF'
+/** Apple Music 品牌红 */
+export const APPLE_RED = '#FA2D48'
 
 export const ALight: ParallaxColors = {
   red: '#FA233B',
@@ -181,6 +183,7 @@ export const makeParallaxColors = (
   glassOpacity = 50,
   glassBorder = 50,
   glassTint = '',
+  flatColor = '',
 ): ParallaxColors => {
   const base = isDark ? ADark : ALight
   const accent = /^#[0-9a-fA-F]{3,6}$/.test(String(accentHex || '')) ? accentHex : BRAND_ACCENT
@@ -238,21 +241,63 @@ export const makeParallaxColors = (
     glassHighlight: withAlpha('#FFFFFF', borderAlpha(isDark ? 0.10 + 0.14 * g : 0.28 + 0.10 * g)),
     glassBorderInner: withAlpha('#FFFFFF', borderAlpha(isDark ? 0.05 + 0.07 * g : 0.30 - 0.04 * g)),
   }
+
+  // 自定义纯色背景：把玻璃系列从「半透明白」改成基于纯色的实色，
+  // 让卡片 / 导航栏 / 播放条 / 弹窗面板都变成同一块纯色，整个 App 观感统一。
+  if (flatColor) {
+    const [r, gg, b] = hexToRgb(flatColor)
+    const solid = (amount: number) => mix(flatColor, isDark ? 255 : 0, amount)
+    // 相对纯色的文字颜色（自动判断明暗，避免纯色底上文字看不清）
+    const luminance = (r * 299 + gg * 587 + b * 114) / 1000
+    const onFlat = luminance > 150 ? '#161C28' : '#FFFFFF'
+    const onFlat2 = luminance > 150 ? 'rgba(22, 28, 40, 0.66)' : 'rgba(255, 255, 255, 0.66)'
+    const onFlat3 = luminance > 150 ? 'rgba(22, 28, 40, 0.40)' : 'rgba(255, 255, 255, 0.40)'
+    palette.label = onFlat
+    palette.label2 = onFlat2
+    palette.label3 = onFlat3
+    // 玻璃卡片/面板：纯色微调，保持一点层次但不透出背景光斑
+    palette.glassCard = solid(isDark ? 0.06 : 0.03)
+    palette.glass = solid(isDark ? 0.04 : 0.02)
+    palette.glassStrong = solid(isDark ? 0.08 : 0.04)
+    palette.glassWeak = solid(isDark ? 0.03 : 0.01)
+    palette.fill = solid(isDark ? 0.06 : 0.03)
+    palette.fillSolid = solid(isDark ? 0.10 : 0.05)
+    palette.fill2 = solid(isDark ? 0.05 : 0.02)
+    palette.glassPageBg = flatColor
+    palette.groupedBg = solid(isDark ? 0.05 : 0.02)
+    palette.glassBorder = withAlpha(luminance > 150 ? '#000000' : '#FFFFFF', 0.10)
+    palette.glassBorderSoft = withAlpha(luminance > 150 ? '#000000' : '#FFFFFF', 0.06)
+    palette.glassHighlight = withAlpha('#FFFFFF', 0.06)
+    palette.glassBorderInner = withAlpha('#FFFFFF', 0.04)
+    palette.separator = withAlpha(luminance > 150 ? '#000000' : '#FFFFFF', 0.12)
+    palette.separatorStrong = withAlpha(luminance > 150 ? '#000000' : '#FFFFFF', 0.20)
+  }
+
   return palette
 }
 
 /** 根据当前明暗主题 + 用户自定义主题参数返回色板 */
 export const useParallaxColors = (): ParallaxColors => {
   const theme = useTheme()
-  const accent = (useSettingValue('theme.customAccent')) || BRAND_ACCENT
+  const uiStyle = useSettingValue('ui.style')
+  // 注意：所有 useSettingValue 必须无条件调用，绝不能放进三元/条件分支里，
+  // 否则切换界面风格时 hook 数量变化会导致 fiber hook 链表错位、全局崩溃。
+  const customAccent = useSettingValue('theme.customAccent')
+  // 界面二（Apple Music）：强调色强制用 Apple 红，忽略用户自定义主色
+  const accent = uiStyle === 'apple' ? APPLE_RED : (customAccent || BRAND_ACCENT)
   const alpha = Number(useSettingValue('theme.customAccentAlpha') ?? 100)
   const glass = Number(useSettingValue('theme.glassIntensity') ?? 60)
   const glassOpacity = Number(useSettingValue('theme.glassOpacity') ?? 50)
   const glassBorder = Number(useSettingValue('theme.glassBorder') ?? 50)
   const glassTint = (useSettingValue('theme.glassTint')) || ''
+  // 自定义纯色背景：整个 App 都是一种纯色，玻璃层也退成跟随纯色的实色，
+  // 否则半透明白玻璃会透出背景色形成「花斑」，不像「整个都是一个颜色」。
+  const bgMode = (useSettingValue('theme.bgMode') as string) || 'default'
+  const bgColor = useSettingValue('theme.bgColor') || ''
+  const flatColor = bgMode === 'custom' && bgColor ? bgColor : ''
   return useMemo(
-    () => makeParallaxColors(theme.isDark, accent, alpha, glass, glassOpacity, glassBorder, glassTint),
+    () => makeParallaxColors(theme.isDark, accent, alpha, glass, glassOpacity, glassBorder, glassTint, flatColor),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [theme.isDark, accent, alpha, glass, glassOpacity, glassBorder, glassTint],
+    [theme.isDark, accent, alpha, glass, glassOpacity, glassBorder, glassTint, flatColor],
   )
 }

@@ -1,6 +1,6 @@
 import { playList } from '@/core/player/player'
 import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, View, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
+import { Animated, type FlatList, View, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 
 import listState from '@/store/list/state'
 import playerState from '@/store/player/state'
@@ -17,9 +17,19 @@ import { useSettingValue } from '@/store/setting/hook'
 import { reportScroll } from '@/utils/scrollDirection'
 import { useBottomScrollPadding } from '@/utils/scrollPadding'
 import { useGlassScrollBar } from '@/components/common/GlassScrollBar'
-import Reveal from '@/components/common/Reveal'
+import { useCardGlass } from '@/components/common/ListGlassCard'
+import ScrollFold, { FOLD_PRESET } from '@/components/common/ScrollFold'
+import { accentForIndex, solidCardColor } from '@/theme/cardColors'
+import { useTheme } from '@/store/theme/hook'
+import { useScrollBoundaryBounce } from '@/utils/scrollBounce'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
+
+const FOLD = FOLD_PRESET.list
+// Animated.FlatList 会把 ref 转发到真实 FlatList 实例，scrollToIndex 等方法照常可用；
+// 只有 animated component 才会 attach Animated.event，原生驱动必须用它。
+const AnimatedFlatList = Animated.FlatList
+
 
 export interface ListProps {
   onShowMenu: (musicInfo: LX.Music.MusicInfo, index: number, position: Position) => void
@@ -64,6 +74,14 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
   const bottomScrollPadding = useBottomScrollPadding()
+  const { isDark } = useTheme()
+  // 划到顶 / 到底轻轻弹一下（边界回弹）
+  const { bounceY, onScrollEndDrag, onMomentumScrollEnd } = useScrollBoundaryBounce()
+  // 整份列表只订阅一次玻璃配色，传给每一行，避免几十行各挂主题/设置订阅
+  const cardGlass = useCardGlass()
+  // 滚动位置：由 Animated.event(useNativeDriver: true) 驱动，折叠插值全部跑在
+  // 原生 UI 线程，滚动帧不再逐帧过 JS 桥
+  const scrollY = useRef(new Animated.Value(0)).current
   // console.log('render music list')
 
   useImperativeHandle(ref, () => ({
@@ -257,48 +275,81 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
 
-  const renderItem: FlatListType['renderItem'] = ({ item, index }) => (
-    <Reveal index={index}>
-      <ListItem
-        item={item}
-        index={index}
-        activeIndex={activeIndex}
-        onPress={handlePress}
-        onLongPress={handleLongPress}
-        onShowMenu={onShowMenu}
-        selectedList={selectedList}
-        rowInfo={rowInfo.current}
-        isShowAlbumName={isShowAlbumName}
-        isShowInterval={isShowInterval}
-      />
-    </Reveal>
-  )
+  const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
+    // 横屏双列：同一行共享 baseOffset，否则左右两张卡片会错开折叠
+    const row = Math.floor(index / (rowInfo.current.rowNum ?? 1))
+    const cardColor = solidCardColor(accentForIndex(row), isDark)
+    return (
+      // 参考视频式真实堆叠：卡片本身被钉在顶部、上层盖住下层；
+      // 被压到后面的卡片由 ScrollFold 用 opacity 淡出（原生驱动）。
+      <ScrollFold
+        scrollY={scrollY}
+        baseOffset={row * ITEM_HEIGHT}
+        itemHeight={ITEM_HEIGHT}
+        stackIndex={row}
+        preset={FOLD}
+      >
+        {/* 不放入场动画：进入列表时所有卡片静止呈现，点击才由 ListItem 内的
+            BounceTouchable 提供「点哪个弹哪个」的轻弹反馈 */}
+        <ListItem
+          item={item}
+          index={index}
+          activeIndex={activeIndex}
+          onPress={handlePress}
+          onLongPress={handleLongPress}
+          onShowMenu={onShowMenu}
+          selectedList={selectedList}
+          rowInfo={rowInfo.current}
+          isShowAlbumName={isShowAlbumName}
+          isShowInterval={isShowInterval}
+          cardGlass={cardGlass}
+          cardColor={cardColor}
+        />
+      </ScrollFold>
+    )
+  }
   const getkey: FlatListType['keyExtractor'] = item => item.id
   const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
-    return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
+    // 横屏双列时同一行的两个 item 共享行偏移，否则 scrollToIndex 会定位错行
+    const row = Math.floor(index / (rowInfo.current.rowNum ?? 1))
+    return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * row, index }
   }
 
   return (
     <View style={styles.scrollWrap}>
-      <FlatList
+      <AnimatedFlatList
         ref={flatListRef}
-        onScroll={e => {
-          scrollBar.handlers.onScroll(e)
-          handleScroll(e)
-        }}
+        // 原生驱动：scrollY 由原生事件直接更新，堆叠插值自动
+        // 原生化，整条动画链路每帧都在 UI 线程算完，不再逐帧过 JS 桥。
+        // RN 的 Animated.event 在 useNativeDriver 下仍会调用 listener，
+        // 滚动条、方向上报、位置保存都不受影响。
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          {
+            useNativeDriver: true,
+            listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+              scrollBar.handlers.onScroll(e)
+              handleScroll(e)
+            },
+          },
+        )}
+        onScrollEndDrag={onScrollEndDrag}
+        onMomentumScrollEnd={onMomentumScrollEnd}
+        scrollEventThrottle={16}
         onLayout={scrollBar.handlers.onLayout}
         onContentSizeChange={scrollBar.handlers.onContentSizeChange}
         showsVerticalScrollIndicator={false}
-        style={styles.list}
+        style={[styles.list, { transform: [{ translateY: bounceY }] }]}
         contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
         data={currentList}
-        maxToRenderPerBatch={4}
+        // 钉在顶部的卡片 layout 已滚出视口，必须关掉原生裁剪；
+        // 每 cell 只有 1 个插值节点，窗口不必放大，保持常规值最省
+        removeClippedSubviews={false}
+        windowSize={6}
+        maxToRenderPerBatch={6}
+        initialNumToRender={12}
         numColumns={rowInfo.current.rowNum}
         horizontal={false}
-        // updateCellsBatchingPeriod={80}
-        windowSize={8}
-        removeClippedSubviews={true}
-        initialNumToRender={12}
         renderItem={renderItem}
         keyExtractor={getkey}
         extraData={activeIndex}

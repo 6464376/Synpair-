@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 
 import Section from '../../components/Section'
@@ -57,7 +57,7 @@ export default memo(({ onOpenLog }: { onOpenLog: () => void }) => {
         />
         <ActionRow
           label="查看运行日志"
-          desc="只看问题：软件 · 音源 · 功能失败"
+          desc="软件 · 音源 · 功能异常，以及媒体控制诊断轨迹"
           value={logCount ? `${logCount} 条` : '暂无'}
           onPress={onOpenLog}
         />

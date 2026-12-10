@@ -2,7 +2,7 @@ import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
 import { View, TouchableOpacity, StyleSheet } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
-import { GlassFrost } from './GlassBlur'
+import { GlassPanel } from './GlassBlur'
 import { Icon } from '@/components/common/Icon'
 import { useKeyboard } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
@@ -191,7 +191,7 @@ export default forwardRef<PopupType, PopupProps>(({
           }}
           onStartShouldSetResponder={() => true}
         >
-          <GlassFrost />
+          <GlassPanel />
           <View style={styles.header}>
             <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
             {closeBtnComponent}

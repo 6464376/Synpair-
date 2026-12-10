@@ -8,7 +8,7 @@ import CheckBox from '@/components/common/CheckBox'
 import { Chip } from '@/components/common/GlassUI'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
-import { GlassFrost } from '@/components/common/GlassBlur'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
 import settingState from '@/store/setting/state'
@@ -40,7 +40,7 @@ const PHASE_LABEL: Record<Phase, string> = {
   error: '下载失败',
 }
 
-const QUALITY_OPTIONS: { value: LX.Quality, label: string }[] = [
+const QUALITY_OPTIONS: Array<{ value: LX.Quality, label: string }> = [
   { value: '128k', label: '标准 128k' },
   { value: '320k', label: '高品质 320k' },
   { value: 'flac', label: '无损 FLAC' },
@@ -80,8 +80,8 @@ export default forwardRef<DownloadSheetType, {}>((_props, ref) => {
     void downloadMusic(info, options, setProgress).then(res => {
       setResult(res)
       toast(`已保存 ${res.fileName}`)
-    }).catch(err => {
-      setError(err?.message ?? '请稍后再试')
+    }).catch((err: unknown) => {
+      setError(err instanceof Error && err.message ? err.message : '请稍后再试')
     })
   }, [])
 
@@ -109,11 +109,11 @@ export default forwardRef<DownloadSheetType, {}>((_props, ref) => {
   const info = raw ? ('progress' in raw ? raw.metadata.musicInfo : raw) : null
   const meta = info
     ? {
-      name: String(info.name ?? '未命名歌曲'),
-      singer: String(info.singer ?? '未知歌手'),
-      sourceLabel: getSourceLabel(String(info.source ?? '')),
-      quality,
-    }
+        name: String(info.name ?? '未命名歌曲'),
+        singer: String(info.singer ?? '未知歌手'),
+        sourceLabel: getSourceLabel(String(info.source ?? '')),
+        quality,
+      }
     : null
 
   const percent = progress.percent
@@ -126,7 +126,7 @@ export default forwardRef<DownloadSheetType, {}>((_props, ref) => {
           style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft, maxHeight }]}
           onStartShouldSetResponder={() => true}
         >
-          <GlassFrost />
+          <GlassPanel />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>
@@ -221,7 +221,7 @@ export default forwardRef<DownloadSheetType, {}>((_props, ref) => {
                         <View
                           style={[
                             styles.fill,
-                            { backgroundColor: progress.phase === 'error' ? '#D9483F' : c.accent, width: `${percent}%` as `${number}%` },
+                            { backgroundColor: progress.phase === 'error' ? '#D9483F' : c.accent, width: `${percent}%` },
                           ]}
                         />
                       </View>

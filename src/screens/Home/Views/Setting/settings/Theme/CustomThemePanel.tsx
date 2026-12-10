@@ -15,6 +15,7 @@ import { SliderRow } from '../../components/Controls'
 import FoldSection from '../../components/FoldSection'
 import { existsFile, mkdir, privateStorageDirectoryPath, selectFile, toImageUri } from '@/utils/fs'
 import { openImageGallery } from '@/utils/nativeModules/utils'
+import { BUILTIN_BACKGROUNDS, builtinBgColor } from '@/config/builtinBackgrounds'
 
 /**
  * 自定义主题（替代对当前 UI 不起作用的洛雪旧主题墙）
@@ -93,7 +94,7 @@ export default memo(() => {
       const path = file?.data
       if (!path) return
       updateSetting({ 'theme.customBgImage': path })
-      toast('已设置背景图片')
+      toast('已设置背景图片，重启应用后生效')
     } catch (err: any) {
       toast(`选择图片失败：${err?.message ?? '请重试'}`)
     }
@@ -103,7 +104,12 @@ export default memo(() => {
     const path = await openImageGallery()
     if (!path) return
     updateSetting({ 'theme.customBgImage': path })
-    toast('已设置背景图片')
+    toast('已设置背景图片，重启应用后生效')
+  }, [])
+
+  const pickBuiltin = useCallback((key: string) => {
+    updateSetting({ 'theme.customBgImage': key })
+    toast('已切换背景，重启应用后生效')
   }, [])
 
   const handleAddImage = useCallback(() => {
@@ -142,7 +148,7 @@ export default memo(() => {
         'theme.customAccent': DEFAULT.accent,
         'theme.customAccentAlpha': DEFAULT.accentAlpha,
         'theme.glassIntensity': DEFAULT.glassIntensity,
-        'theme.customBgImage': '',
+        'theme.customBgImage': 'builtin:pure-white',
         'theme.customBgOpacity': DEFAULT.bgOpacity,
       })
       toast('已恢复默认主题')
@@ -288,10 +294,34 @@ export default memo(() => {
 
       <FoldSection
         title="背景图片"
-        desc={bgImage ? `已设置 · 明显程度 ${bgOpacity}%` : '从系统文件或相册选一张图'}
+        desc={builtinBgColor(bgImage) ? `已设置 · ${BUILTIN_BACKGROUNDS.find(b => b.key === bgImage)?.label}` : (bgImage ? `已设置 · 明显程度 ${bgOpacity}%` : '从内置纯色或相册选一张图')}
         icon="album"
       >
-        {bgImage
+        {/* 内置纯色背景 */}
+        <Text size={11.5} color={c.label3} style={styles.groupTitle}>内置背景</Text>
+        <View style={styles.builtinGrid}>
+          {BUILTIN_BACKGROUNDS.map(item => {
+            const active = bgImage === item.key
+            return (
+              <TouchableOpacity
+                key={item.key}
+                style={[
+                  styles.builtinChip,
+                  { borderColor: active ? c.accent : c.glassBorderSoft, backgroundColor: active ? c.accentSoft : c.fill },
+                ]}
+                activeOpacity={0.75}
+                onPress={() => { pickBuiltin(item.key) }}
+                accessibilityRole="button"
+                accessibilityLabel={`使用背景 ${item.label}`}
+              >
+                <View style={[styles.builtinDot, { backgroundColor: item.color, borderColor: c.glassBorderSoft }]} />
+                <Text size={11.5} color={active ? c.accentText : c.label2} style={styles.builtinLabel} numberOfLines={1}>{item.label}</Text>
+              </TouchableOpacity>
+            )
+          })}
+        </View>
+
+        {!builtinBgColor(bgImage) && bgImage
           ? (
               <View style={styles.bgRow}>
                 <Image source={{ uri: toImageUri(bgImage) }} style={styles.bgThumb} resizeMode="cover" />
@@ -316,18 +346,25 @@ export default memo(() => {
         >
           <Icon name="add_folder" size={14} color={c.accentText} />
           <Text size={12.5} color={c.accentText} style={styles.addBtnText}>
-            {bgImage ? '重新选择图片（系统文件 / 相册）' : '添加图片（系统文件 / 相册）'}
+            {!builtinBgColor(bgImage) && bgImage ? '重新选择图片（系统文件 / 相册）' : '添加图片（系统文件 / 相册）'}
           </Text>
         </TouchableOpacity>
-        <SliderRow
-          label="图片明显程度"
-          value={bgOpacity}
-          min={0}
-          max={100}
-          step={5}
-          suffix="%"
-          onComplete={v => { updateSetting({ 'theme.customBgOpacity': v }) }}
-        />
+        {!builtinBgColor(bgImage) && bgImage
+          ? (
+              <SliderRow
+                label="图片明显程度"
+                value={bgOpacity}
+                min={0}
+                max={100}
+                step={5}
+                suffix="%"
+                onComplete={v => { updateSetting({ 'theme.customBgOpacity': v }) }}
+              />
+            )
+          : null}
+        <Text size={10.5} color={c.label3} style={styles.bgRestartNote}>
+          更换背景图片后需要重启应用才会完全生效。
+        </Text>
       </FoldSection>
 
       <TouchableOpacity style={[styles.resetBtn, { borderColor: c.glassBorderSoft }]} activeOpacity={0.7} onPress={handleReset}>
@@ -429,6 +466,34 @@ const styles = createStyle({
     letterSpacing: 0.6,
     paddingTop: 6,
     paddingBottom: 6,
+  },
+  builtinGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 8,
+  },
+  builtinChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  builtinDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  builtinLabel: {
+    fontWeight: '600',
+  },
+  bgRestartNote: {
+    lineHeight: 15,
+    paddingTop: 8,
   },
   presetGrid: {
     flexDirection: 'row',

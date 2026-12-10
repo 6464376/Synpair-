@@ -9,6 +9,7 @@ import { getSearchSetting, saveSearchSetting } from '@/utils/data'
 import { createStyle } from '@/utils/tools'
 import List, { type ListType } from './List'
 import { addHistoryWord, setSearchText } from '@/core/search/search'
+import { useHorizontalMode } from '@/utils/hooks'
 
 /**
  * 搜索
@@ -29,6 +30,7 @@ export default () => {
   const headerBarRef = useRef<HeaderBarType>(null)
   const listRef = useRef<ListType>(null)
   const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music' })
+  const isHorizontalMode = useHorizontalMode()
 
   useEffect(() => {
     void getSearchSetting().then(info => {
@@ -85,13 +87,15 @@ export default () => {
 
   return (
     <View style={styles.container}>
-      <HeaderBar
-        ref={headerBarRef}
-        onSourceChange={handleSourceChange}
-        onSearch={handleSearch}
-      />
-      <View style={styles.content}>
-        <List ref={listRef} onSearch={handleSearch} />
+      <View style={[styles.inner, isHorizontalMode ? styles.innerHorizontal : null]}>
+        <HeaderBar
+          ref={headerBarRef}
+          onSourceChange={handleSourceChange}
+          onSearch={handleSearch}
+        />
+        <View style={styles.content}>
+          <List ref={listRef} onSearch={handleSearch} />
+        </View>
       </View>
     </View>
   )
@@ -101,6 +105,15 @@ const styles = createStyle({
   container: {
     width: '100%',
     flex: 1,
+  },
+  inner: {
+    width: '100%',
+    flex: 1,
+  },
+  innerHorizontal: {
+    // 横屏：搜索框、来源标签、热搜列表统一限宽居中，不再横向拉满整块面板
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   content: {
     flex: 1,

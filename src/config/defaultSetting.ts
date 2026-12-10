@@ -1,5 +1,5 @@
 const defaultSetting: LX.AppSetting = {
-  version: '2.4',
+  version: '2.7',
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
@@ -9,8 +9,8 @@ const defaultSetting: LX.AppSetting = {
   'common.shareType': 'system',
   'common.isAgreePact': false,
   'common.autoHidePlayBar': true,
-  'common.playBarStyle': 'capsule',
-  'common.playBarBottomGap': 6,
+  'common.playBarStyle': 'card',
+  'common.playBarBottomGap': 0,
   'common.glassBlur': 'frosted',
   'common.glassBlurStrength': 65,
   'common.drawerLayoutPosition': 'left',
@@ -22,6 +22,9 @@ const defaultSetting: LX.AppSetting = {
   'common.alwaysKeepStatusbarHeight': false,
   'common.splashSlogans': [],
   'common.showSplashSlogan': true,
+  'common.splashSloganBottom': 8,
+  'common.splashSloganSpeed': 100,
+  'common.splashSloganBgImage': '',
   // 通知栏媒体卡的按钮（顺序即显示顺序）
   'common.notificationButtons': ['prev', 'play', 'love', 'next'],
   // 桌面小组件左 / 右按钮功能
@@ -31,6 +34,8 @@ const defaultSetting: LX.AppSetting = {
   'common.widgetShowCover': true,
   // 桌面小组件背景样式
   'common.widgetTheme': 'auto',
+  // 软件图标（桌面图标配色）：default / red / blue / pink / purple / gold / graywhite
+  'common.appIcon': 'default',
 
   'player.startupAutoPlay': false,
   'player.startupPushPlayDetailScreen': false,
@@ -55,10 +60,10 @@ const defaultSetting: LX.AppSetting = {
   'player.isShowBluetoothFullLyric': false,
   // 歌词预加载：切歌前先把后面几首的歌词拉下来存好
   'player.lyricPreloadEnable': true,
-  'player.lyricPreloadCount': 3,
+  'player.lyricPreloadCount': 5,
   // 歌曲预加载：把后续几首的播放地址提前解析好写进缓存，切歌几乎秒开
   'player.musicPreloadEnable': true,
-  'player.musicPreloadCount': 2,
+  'player.musicPreloadCount': 5,
   // 歌词兜底源与逐字染色
   'player.lrclibEnable': true,
   'player.isLyricWordByWord': true,
@@ -122,6 +127,8 @@ const defaultSetting: LX.AppSetting = {
   'playStat.enhancedReport': false,
   // GitHub 移植功能开关（全部默认关闭，按需开启）
   'ui.metroTilePress': false, // Metro 磁贴按压反馈（替代 activeOpacity 的缩放动画）
+  // 界面风格：synpair(界面一·现有玻璃 Dock) | apple(界面二·高仿 Apple Music)
+  'ui.style': 'synpair',
 
   // 'theme.id': 'blue_plus',
   'theme.id': 'green',
@@ -139,7 +146,7 @@ const defaultSetting: LX.AppSetting = {
   'theme.glassOpacity': 50,
   'theme.glassBorder': 50,
   'theme.glassTint': '',
-  'theme.customBgImage': '',
+  'theme.customBgImage': 'builtin:pure-white',
   'theme.customBgOpacity': 30,
   'theme.bgMode': 'default',
   'theme.bgColor': '',

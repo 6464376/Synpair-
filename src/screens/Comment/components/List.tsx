@@ -51,7 +51,7 @@ const List = forwardRef<ListType, ListProps>(({
     onLoadMore()
   }
 
-  const renderItem: FlatListType['renderItem'] = ({ item }) => <CommentFloor comment={item} />
+  const renderItem: FlatListType['renderItem'] = ({ item, index }) => <CommentFloor comment={item} />
 
   const getkey: FlatListType['keyExtractor'] = item => item.id
 

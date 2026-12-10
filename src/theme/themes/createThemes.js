@@ -24,6 +24,24 @@ const defaultThemes = [
     },
   },
   {
+    id: 'apple',
+    name: 'Apple Music',
+    isDark: false,
+    config: {
+      primary: 'rgb(250, 45, 72)',
+      font: 'rgb(28, 28, 30)',
+      'c-app-background': 'rgba(255, 255, 255, 1)',
+      'c-main-background': 'rgba(255, 255, 255, 1)',
+      'bg-image': '',
+      'bg-image-position': 'center',
+      'bg-image-size': 'cover',
+
+      'c-badge-primary': 'var(c-primary)',
+      'c-badge-secondary': '#fa5a6f',
+      'c-badge-tertiary': '#fc8a99',
+    },
+  },
+  {
     id: 'blue',
     name: '蓝田生玉',
     isDark: false,

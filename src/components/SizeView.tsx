@@ -42,13 +42,13 @@ export default memo(() => {
     // let timeout: NodeJS.Timeout | null = null
     const subscription = Dimensions.addEventListener('change', () => {
       dimensionsChangedRef.current = true
-      // if (timeout) clearTimeout(timeout)
-      // timeout = setTimeout(() => {
-      //   timeout = null
-      //   viewRef.current?.measureInWindow((x, y, width, height) => {
-      //     handleLayout({ nativeEvent: { layout: { width, height } } })
-      //   })
-      // }, 100)
+      // 旋转/尺寸变化时，主动读取最新窗口尺寸并广播给所有 useWindowSize 监听者，
+      // 这样横竖屏判定（isHorizontalMode）与布局才能实时切换。
+      const win = Dimensions.get('window')
+      const current = windowSizeTools.getSize()
+      if (current.width != Math.round(win.width) || current.height != Math.round(win.height)) {
+        windowSizeTools.setWindowSize(Math.round(win.width), Math.round(win.height))
+      }
     })
 
     const handleSettingUpdate = (keys: Array<keyof LX.AppSetting>) => {

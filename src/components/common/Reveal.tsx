@@ -2,19 +2,24 @@ import { memo, useEffect, useRef } from 'react'
 import { Animated, Easing, type StyleProp, type ViewStyle } from 'react-native'
 
 /**
- * 列表进入动画（参考 ProNotes 的列表出现效果）
+ * 列表入场动画（轻量版）
  *
- * 每一行在挂载时做一次「淡入 + 轻微上浮 + 轻微缩放」，同一批条目按 index 错开，
- * 长列表滚动加载新内容时也会一批一批地浮现，而不是整块硬切上来。
+ * 早期版本给每行挂了 4 个 Animated.Value + 4 个 spring/timing，还带
+ * perspective/rotateX 的 3D 变换；在 FlatList 复用 cell 时 index 一变就会
+ * 重放动画（滚动时闪烁），而且 3D 变换会打乱卡片叠压的绘制顺序。
  *
- * - opacity 用 timing（淡入不生硬）
- * - translateY 用 spring（带一点「弹进来」的手感）
- * - scale 用独立 spring，从 0.96 弹性回 1（带轻微 overshoot），
- *   让「缩放视差」的观感更接近 ProNotes 那种列表项逐条弹入的层次感
- * 只动 opacity / transform，全部走原生驱动，长列表也不掉帧；
- * 动画只跑一次（Animated.Value 记在 ref 里），滚动复用不会反复闪。
+ * 现在合并成**单个 progress 时间轴**：一个 timing + 两个 interpolate 派生出
+ * 从上方叠入下滑 + 轻微缩放回弹。**刻意不做 opacity 淡入**——淡入会让
+ * 快速滚动复用 cell 时出现「半透明挂载」的白块；缩放回弹本身就有弹动感。
+ * 且只在挂载时跑一次，滚动复用不再重放。
+ *
+ * 参数：
+ * - index     所在行号（只决定首屏的错峰延迟）
+ * - distance  叠入位移
+ * - duration  时长
+ * - style     透传给外层容器（排行榜那种百分比宽度在这里透传）
  */
-export default memo(({ children, index = 0, distance = 22, duration = 360, style }: {
+export default memo(({ children, index = 0, distance = 26, duration = 280, style }: {
   children: React.ReactNode
   index?: number
   distance?: number
@@ -22,53 +27,30 @@ export default memo(({ children, index = 0, distance = 22, duration = 360, style
   style?: StyleProp<ViewStyle>
 }) => {
   const progress = useRef(new Animated.Value(0)).current
-  const offset = useRef(new Animated.Value(0)).current
-  const scale = useRef(new Animated.Value(0.94)).current
+  // 前 20 行错峰，每行 24ms；再往后统一延迟，避免长列表首屏等待过久
+  const delayRef = useRef(Math.min(index, 20) * 24)
 
   useEffect(() => {
-    // 前 15 行错峰，再往后统一延迟，让「逐条弹入」的层次感更明显
-    const delay = Math.min(index, 15) * 26
-
-    const fade = Animated.timing(progress, {
+    const anim = Animated.timing(progress, {
       toValue: 1,
       duration,
-      delay,
+      delay: delayRef.current,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     })
-    const slide = Animated.spring(offset, {
-      toValue: 0,
-      delay,
-      friction: 6,
-      tension: 55,
-      useNativeDriver: true,
-    })
-    const zoom = Animated.spring(scale, {
-      toValue: 1,
-      delay,
-      friction: 6,
-      tension: 75,
-      useNativeDriver: true,
-    })
-    offset.setValue(distance)
-    scale.setValue(0.94)
-    Animated.parallel([fade, slide, zoom]).start()
-    return () => { fade.stop(); slide.stop(); zoom.stop() }
-  }, [progress, offset, scale, index, distance, duration])
+    anim.start()
+    return () => { anim.stop() }
+    // 只在挂载时跑一次：FlatList 复用 cell 时 index 变化不应重放入场动画
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 只做缩放回弹 + 轻微叠入，不做 opacity 淡入：卡片始终不透明，
+  // 快速滚动复用 cell 时不会出现「半透明挂载」的白块。
+  const translateY = progress.interpolate({ inputRange: [0, 0.7, 1], outputRange: [-distance, 3, 0] })
+  const scale = progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.92, 1.03, 1] })
 
   return (
-    <Animated.View
-      style={[
-        style,
-        {
-          opacity: progress,
-          transform: [
-            { translateY: offset },
-            { scale },
-          ],
-        },
-      ]}
-    >
+    <Animated.View style={[style, { transform: [{ translateY }, { scale }] }]}>
       {children}
     </Animated.View>
   )

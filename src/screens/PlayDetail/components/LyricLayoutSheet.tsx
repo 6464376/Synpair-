@@ -7,7 +7,7 @@ import { Icon } from '@/components/common/Icon'
 import Slider from '@/components/common/Slider'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
-import { GlassFrost } from '@/components/common/GlassBlur'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
@@ -121,7 +121,7 @@ export default forwardRef<LyricLayoutSheetType, {}>((_props, ref) => {
     <Modal ref={modalRef} blur={false} bgColor="rgba(20, 30, 55, 0.36)" onHide={() => { setVisible(false) }}>
       <View style={styles.host} pointerEvents="box-none">
         <View style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft }]} onStartShouldSetResponder={() => true}>
-          <GlassFrost />
+          <GlassPanel />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>

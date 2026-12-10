@@ -5,6 +5,7 @@ import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import ErrorBoundary from '@/components/common/ErrorBoundary'
 import Modal, { type ModalType } from '@/components/common/Modal'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { createStyle } from '@/utils/tools'
 import { reportScroll } from '@/utils/scrollDirection'
@@ -122,6 +123,7 @@ export default memo(({ id, onBack, onOpenLog, onOpenSourceCheck }: {
               shadowColor: c.glassShadow,
             }]}
           >
+            <GlassPanel />
             <View style={styles.introHead}>
               <View style={[styles.introIcon, { backgroundColor: meta.color }]}>
                 {meta.badge
@@ -155,6 +157,10 @@ const styles = createStyle({
   content: {
     paddingHorizontal: 16,
     paddingTop: 54,
+    // 平板横屏：内容限宽并居中，避免设置项被横向拉满整屏、观感失衡
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   head: {
     flexDirection: 'row',
@@ -195,6 +201,7 @@ const styles = createStyle({
     width: '100%',
     maxWidth: 380,
     borderRadius: 24,
+    overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     padding: 20,
     shadowOffset: { width: 0, height: 10 },

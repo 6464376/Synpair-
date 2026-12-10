@@ -1,4 +1,5 @@
 import { NativeModules, Platform } from 'react-native'
+import TrackPlayer, { State as TPState } from 'react-native-track-player'
 
 import defaultSetting from '@/config/defaultSetting'
 import settingState from '@/store/setting/state'
@@ -6,7 +7,7 @@ import { state as userApiState } from '@/store/userApi/state'
 import playerState from '@/store/player/state'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import musicSdk, { hasCapability } from '@/utils/musicSdk'
-import { log, getLogEntries } from '@/utils/log'
+import { log, getLogEntries, getLogHealth } from '@/utils/log'
 import {
   existsFile,
   externalStorageDirectoryPath,
@@ -15,6 +16,7 @@ import {
   unlink,
   writeFile,
 } from '@/utils/fs'
+import { isBuiltinBg, builtinBgColor } from '@/config/builtinBackgrounds'
 
 /**
  * 软件整体自检
@@ -83,6 +85,11 @@ const checkSettings = (): CheckItem => {
     const def = defaultAny[key]
     if (Array.isArray(def)) {
       if (!Array.isArray(value)) wrongType.push(key)
+    } else if (def === null) {
+      // 默认值为 null 表示「可空」：只要不是 undefined（已在上方 continue）
+      // 就视为合法。之前用 typeof 比较时，typeof null === 'object'，
+      // 会把合法的字符串值（如 common.langId 的 'zh_cn'）误判为类型不符。
+      // 可空类型的合法值范围由写入侧把关，这里不再用 typeof 一刀切。
     } else if (typeof value !== typeof def) {
       wrongType.push(key)
     }
@@ -234,6 +241,16 @@ const checkExportDir = async(): Promise<CheckItem> => {
 /** 8. 最近日志里堆积的错误 + 上次是否闪退 */
 const checkLogs = async(): Promise<CheckItem> => {
   try {
+    const health = getLogHealth()
+    if (health.lastWriteError) {
+      return {
+        id: 'logs',
+        title: '近期错误与日志写入',
+        status: 'error',
+        detail: `日志最近写入失败（累计 ${health.failedWriteBatches} 批）：${health.lastWriteError}。请检查应用私有存储。`,
+        cat: 'app',
+      }
+    }
     const entries = await getLogEntries()
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000
     const errors = entries.filter(item => item.level === 'error')
@@ -284,6 +301,9 @@ const checkNetwork = async(): Promise<CheckItem> => {
 const checkBgImage = async(): Promise<CheckItem> => {
   const path = String(anySetting()['theme.customBgImage'] ?? '')
   if (!path) return { id: 'theme_bg', title: '自定义背景', status: 'ok', detail: '未设置', cat: 'app' }
+  if (isBuiltinBg(path)) {
+    return { id: 'theme_bg', title: '自定义背景', status: 'ok', detail: `内置背景（${builtinBgColor(path) ? '纯色' : '内置'}）`, cat: 'app' }
+  }
   try {
     if (await existsFile(path)) return { id: 'theme_bg', title: '自定义背景', status: 'ok', detail: '图片存在', cat: 'app' }
     return {
@@ -300,7 +320,9 @@ const checkBgImage = async(): Promise<CheckItem> => {
 
 /** 11. 原生模块：部分功能（相册选图、文件夹）依赖它们 */
 const checkNative = (): CheckItem => {
-  const missing = ['UtilsModule', 'RNFSManager', 'RCTAsyncLocalStorage'].filter(name => !(NativeModules as any)[name])
+  // async-storage 2.x 的原生模块名是 RNCAsyncStorage（旧版叫 RCTAsyncLocalStorage），
+  // 这里只检查当前库真实暴露的名字，避免拿着过时名字永远报「缺少」。
+  const missing = ['UtilsModule', 'RNFSManager', 'RNCAsyncStorage', 'TrackPlayerModule'].filter(name => !(NativeModules as any)[name])
   if (missing.length) {
     return {
       id: 'native',
@@ -313,22 +335,60 @@ const checkNative = (): CheckItem => {
   return { id: 'native', title: '原生模块', status: 'ok', detail: `${Platform.OS} 关键模块齐全`, cat: 'app' }
 }
 
-/** 12. 播放器状态：索引越界 / 空列表被当成有歌，都会表现为「点了不播」 */
-const checkPlayer = (): CheckItem => {
+/** 12. 播放器：同时核对 JS 歌曲状态与原生服务/队列，覆盖后台控制失灵的前置异常 */
+const checkPlayer = async(): Promise<CheckItem> => {
   const music = playerState.playMusicInfo.musicInfo
-  const songName = (music as any)?.name ?? ''
+  const songName = (music as any)?.name ?? '未命名'
   const { playIndex, playerPlayIndex, playerListId } = playerState.playInfo
   if (music && playerListId && playIndex < 0 && playerPlayIndex < 0) {
     return {
       id: 'player',
-      title: '播放器',
+      title: '播放器与媒体控制',
       status: 'warn',
       detail: `已选定《${songName}》，但播放索引是 -1（列表可能已被清空），重新点一次播放即可。`,
       cat: 'app',
     }
   }
-  if (!music) return { id: 'player', title: '播放器', status: 'ok', detail: '当前没有播放中的歌曲', cat: 'app' }
-  return { id: 'player', title: '播放器', status: 'ok', detail: `当前歌曲《${songName}》`, cat: 'app' }
+
+  if (!global.lx.playerStatus.isInitialized) {
+    if (music) {
+      return {
+        id: 'player',
+        title: '播放器与媒体控制',
+        status: 'error',
+        detail: `界面仍保留《${songName}》，但原生播放器未初始化，通知栏和锁屏控制会失效。请重新播放歌曲。`,
+        cat: 'app',
+      }
+    }
+    return { id: 'player', title: '播放器与媒体控制', status: 'ok', detail: '当前没有播放中的歌曲', cat: 'app' }
+  }
+
+  const [nativeState, queue] = await Promise.all([TrackPlayer.getState(), TrackPlayer.getQueue()])
+  if (music && !queue.length) {
+    return {
+      id: 'player',
+      title: '播放器与媒体控制',
+      status: 'error',
+      detail: `界面显示《${songName}》，但原生播放队列为空，远程控制没有可操作曲目。请重新播放。`,
+      cat: 'app',
+    }
+  }
+  if (!music && nativeState === TPState.Playing) {
+    return {
+      id: 'player',
+      title: '播放器与媒体控制',
+      status: 'warn',
+      detail: '原生播放器正在播放，但界面没有当前歌曲，状态已脱节。可在通知栏暂停后重新播放。',
+      cat: 'app',
+    }
+  }
+  return {
+    id: 'player',
+    title: '播放器与媒体控制',
+    status: 'ok',
+    detail: music ? `《${songName}》；原生状态 ${nativeState}；队列 ${queue.length} 项` : `原生状态 ${nativeState}；队列 ${queue.length} 项`,
+    cat: 'app',
+  }
 }
 
 /** 13. 音源能力声明：缺能力的音源会让页签点开是空的 */

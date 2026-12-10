@@ -1,8 +1,9 @@
 import { memo } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View } from 'react-native'
 import { createStyle } from '@/utils/tools'
 import { type ListInfoItem } from '@/store/songlist/state'
 import Text from '@/components/common/Text'
+import BounceTouchable from '@/components/common/BounceTouchable'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import Image from '@/components/common/Image'
@@ -23,7 +24,7 @@ export default memo(({ item, index, width, showSource, onPress }: {
     item.source
       ? (
           <View style={{ ...styles.listItem, width: itemWidth }}>
-            <TouchableOpacity activeOpacity={0.72} onPress={handlePress} style={styles.coverWrap}>
+            <BounceTouchable onPress={handlePress} style={styles.coverWrap}>
               <Image
                 url={item.img}
                 nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${item.id}`}
@@ -36,10 +37,10 @@ export default memo(({ item, index, width, showSource, onPress }: {
                   </View>
                 )
                 : null }
-            </TouchableOpacity>
-            <TouchableOpacity activeOpacity={0.72} onPress={handlePress}>
+            </BounceTouchable>
+            <BounceTouchable onPress={handlePress}>
               <Text style={styles.listItemTitle} size={13} numberOfLines={2}>{item.name}</Text>
-            </TouchableOpacity>
+            </BounceTouchable>
           </View>
         )
       : <View style={{ ...styles.listItem, width: itemWidth }} />

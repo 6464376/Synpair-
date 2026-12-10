@@ -1,7 +1,7 @@
 {
-  "name": "tunewithu",
-  "version": "1.7.8",
-  "versionCode": 61,
+  "name": "synpair",
+  "version": "1.8.13",
+  "versionCode": 104,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",

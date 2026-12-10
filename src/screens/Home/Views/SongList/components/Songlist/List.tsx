@@ -12,6 +12,7 @@ import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { reportScroll } from '@/utils/scrollDirection'
 import { useBottomScrollPadding } from '@/utils/scrollPadding'
+import { useScrollBoundaryBounce } from '@/utils/scrollBounce'
 
 type FlatListType = FlatListProps<ListInfoItem>
 
@@ -39,6 +40,8 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const { onLayout, width } = useLayout()
   const theme = useTheme()
   const bottomScrollPadding = useBottomScrollPadding()
+  // 划到顶 / 到底轻轻弹一下（边界回弹）
+  const { bounceY, onScrollEndDrag, onMomentumScrollEnd } = useScrollBoundaryBounce()
   // console.log('render songlist')
 
   useImperativeHandle(ref, () => ({
@@ -155,9 +158,11 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
               <FlatList
                 key={String(rowInfo.num)}
                 ref={flatListRef}
-                style={styles.list}
+                style={[styles.list, { transform: [{ translateY: bounceY }] }]}
                 contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
                 onScroll={e => { reportScroll(e.nativeEvent.contentOffset.y) }}
+                onScrollEndDrag={onScrollEndDrag}
+                onMomentumScrollEnd={onMomentumScrollEnd}
                 scrollEventThrottle={32}
                 columnWrapperStyle={{ justifyContent: 'space-evenly' }}
                 numColumns={rowInfo.num}

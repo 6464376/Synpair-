@@ -65,6 +65,7 @@ export default memo(() => {
   }
 
   return (
+    <>
     <Section title="">
       {/* 品牌头：大图标 + 应用名 + 版本胶囊 */}
       <View style={styles.hero}>
@@ -109,6 +110,7 @@ export default memo(() => {
         onPress={openPactModal}
       />
     </Section>
+    </>
   )
 })
 

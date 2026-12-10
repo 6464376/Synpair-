@@ -4,19 +4,45 @@ import TrackPlayer, { State as TPState, Event as TPEvent } from 'react-native-tr
 // import { action as playerAction, STATUS } from '@/store/modules/player'
 import { isTempId, isEmpty } from './utils'
 // import { play as lrcPlay, pause as lrcPause } from '@/core/lyric'
-import { exitApp } from '@/core/common'
+import { exitApp, updateSetting } from '@/core/common'
 import { getCurrentTrackId } from './playList'
 import { collectMusic, pause, play, playNext, playPrev, uncollectMusic } from '@/core/player/player'
 import { getListMusics } from '@/core/list'
 import { LIST_IDS } from '@/config/constant'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
-import { updateSetting } from '@/core/common'
 import { checkDesktopLyricOverlayPermission, hideDesktopLyric, showDesktopLyric, toggleDesktopLyricLock } from '@/core/desktopLyric'
 import { toast } from '@/utils/tools'
-import { log } from '@/utils/log'
+import { formatError, log } from '@/utils/log'
 
 let isInitialized = false
+let lastPlaybackState: string | null = null
+
+const stateName = (state: unknown) => {
+  for (const [name, value] of Object.entries(TPState)) {
+    if (value === state) return name
+  }
+  return String(state ?? 'Unknown')
+}
+
+/** 远程命令统一留痕：收到、执行结果和失败原因都必须能在后台日志里还原。 */
+const runRemoteCommand = async(
+  name: string,
+  action: () => void | Promise<void>,
+  expectedStates?: TPState[],
+) => {
+  log.media(`[媒体控制·JS] 收到${name}命令`)
+  try {
+    await action()
+    const state = await TrackPlayer.getState()
+    log.media(`[媒体控制·JS] ${name}命令已执行，播放器状态=${stateName(state)}`)
+    if (expectedStates && !expectedStates.includes(state)) {
+      log.mediaWarn(`[媒体控制·JS] ${name}命令后状态异常：期望 ${expectedStates.map(stateName).join('/')}，实际 ${stateName(state)}`)
+    }
+  } catch (err) {
+    log.mediaError(formatError(err, `[媒体控制·JS] ${name}命令执行失败`))
+  }
+}
 
 // let retryTrack: LX.Player.Track | null = null
 // let retryGetUrlId: string | null = null
@@ -35,32 +61,28 @@ const handleExitApp = async(reason: string) => {
 const registerPlaybackService = async() => {
   if (isInitialized) return
 
-  console.log('reg services...')
+  log.media('[媒体控制·JS] 远程事件监听已注册')
   TrackPlayer.addEventListener(TPEvent.RemotePlay, () => {
-    // console.log('remote-play')
-    play()
+    void runRemoteCommand('播放', play)
   })
 
   TrackPlayer.addEventListener(TPEvent.RemotePause, () => {
-    // console.log('remote-pause')
-    void pause()
+    void runRemoteCommand('暂停', pause, [TPState.Paused])
   })
 
   TrackPlayer.addEventListener(TPEvent.RemoteNext, () => {
-    // console.log('remote-next')
-    void playNext()
+    void runRemoteCommand('下一首', playNext)
   })
 
   TrackPlayer.addEventListener(TPEvent.RemotePrevious, () => {
-    // console.log('remote-previous')
-    void playPrev()
+    void runRemoteCommand('上一首', playPrev)
   })
 
   /**
    * 通知栏自定义按钮（收藏 / 桌面歌词 / 歌词锁定）
    * 原生侧 MusicService 收到 PendingIntent 后 emit 这个事件。
    */
-  TrackPlayer.addEventListener('remote-custom-action' as any, (data: any) => {
+  TrackPlayer.addEventListener('remote-custom-action' as TPEvent, (data: any) => {
     const action = data?.action
     if (action == 'love') {
       const info = playerState.playMusicInfo.musicInfo
@@ -82,7 +104,7 @@ const registerPlaybackService = async() => {
     } else if (action == 'desktopLyric') {
       const enable = !settingState.setting['desktopLyric.enable']
       if (enable) {
-        void checkDesktopLyricOverlayPermission().then(() => showDesktopLyric()).then(() => {
+        void checkDesktopLyricOverlayPermission().then(async() => { await showDesktopLyric() }).then(() => {
           updateSetting({ 'desktopLyric.enable': true })
           toast('桌面歌词已开启')
         }).catch(() => {
@@ -110,7 +132,7 @@ const registerPlaybackService = async() => {
   })
 
   TrackPlayer.addEventListener(TPEvent.RemoteStop, () => {
-    // console.log('remote-stop')
+    log.media('[媒体控制·JS] 收到停止并退出命令')
     void handleExitApp('Remote Stop')
   })
 
@@ -128,16 +150,22 @@ const registerPlaybackService = async() => {
   // })
 
   TrackPlayer.addEventListener(TPEvent.PlaybackError, async(err: any) => {
-    console.log('playback-error', err)
+    log.playerError(formatError(err, '原生播放器错误'))
     global.app_event.error()
     global.app_event.playerError()
   })
 
   TrackPlayer.addEventListener(TPEvent.RemoteSeek, async({ position }) => {
+    log.media(`[媒体控制·JS] 收到跳转进度命令：${position}s`)
     global.app_event.setProgress(position as number)
   })
 
   TrackPlayer.addEventListener(TPEvent.PlaybackState, async info => {
+    const currentState = stateName(info.state)
+    if (lastPlaybackState !== currentState) {
+      lastPlaybackState = currentState
+      log.media(`[媒体控制·JS] 播放状态变为 ${currentState}，trackId=${global.lx.playerTrackId || '无'}`)
+    }
     if (global.lx.gettingUrlId || isTempId()) return
     // let currentIsPlaying = false
 
@@ -172,7 +200,7 @@ const registerPlaybackService = async() => {
     // void updateMetaData(global.lx.store_playMusicInfo.musicInfo, currentIsPlaying)
   })
   TrackPlayer.addEventListener(TPEvent.PlaybackTrackChanged, async info => {
-    // console.log('PlaybackTrackChanged====>', info)
+    log.media(`[媒体控制·JS] 曲目切换事件：track=${info.track ?? '无'}，nextTrack=${info.nextTrack ?? '无'}`)
     global.lx.playerTrackId = await getCurrentTrackId()
     if (info.track == null) return
     if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')

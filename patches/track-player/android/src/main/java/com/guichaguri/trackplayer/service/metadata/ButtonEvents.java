@@ -1,18 +1,22 @@
 package com.guichaguri.trackplayer.service.metadata;
 
 import android.annotation.SuppressLint;
+import android.content.Intent;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.view.KeyEvent;
 import android.support.v4.media.RatingCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 
 import androidx.media3.common.util.UnstableApi;
 
 import com.guichaguri.trackplayer.module.MusicEvents;
+import com.guichaguri.trackplayer.service.MediaControlLogger;
 import com.guichaguri.trackplayer.service.MusicManager;
 import com.guichaguri.trackplayer.service.MusicService;
 import com.guichaguri.trackplayer.service.Utils;
 import com.guichaguri.trackplayer.service.models.Track;
+import com.guichaguri.trackplayer.service.player.ExoPlayback;
 import java.util.List;
 
 /**
@@ -30,17 +34,49 @@ public class ButtonEvents extends MediaSessionCompat.Callback {
     }
 
     @Override
+    public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
+        KeyEvent keyEvent = mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+        if (keyEvent != null && keyEvent.getAction() == KeyEvent.ACTION_DOWN) {
+            MediaControlLogger.info(service, "收到系统按键 keyCode=" + keyEvent.getKeyCode()
+                    + "，repeat=" + keyEvent.getRepeatCount());
+        }
+        boolean handled = super.onMediaButtonEvent(mediaButtonEvent);
+        if (!handled && keyEvent != null) {
+            MediaControlLogger.warn(service, "未识别的媒体按键 keyCode=" + keyEvent.getKeyCode()
+                    + "，action=" + keyEvent.getAction());
+        }
+        return handled;
+    }
+
+    @Override
     public void onPlay() {
+        MediaControlLogger.info(service, "收到播放命令，转交 JS 检查歌曲和播放链接");
         service.emit(MusicEvents.BUTTON_PLAY, null);
     }
 
     @Override
     public void onPause() {
+        MediaControlLogger.info(service, "收到暂停命令");
+        ExoPlayback playback = manager.getPlayback();
+        if (playback == null) {
+            MediaControlLogger.error(service, "暂停失败：原生播放器不存在");
+        } else {
+            try {
+                // 暂停不依赖 JS 存活。原先只发 remote-pause，退出前台后 JS 事件丢失时，
+                // 用户看到的就是「按了没反应」；通知栏状态和实际播放也可能因此错位。
+                playback.pause();
+                MediaControlLogger.info(service, "原生暂停已执行，state=" + playback.getState());
+            } catch (RuntimeException error) {
+                MediaControlLogger.error(service, "原生暂停异常：" + error);
+            }
+        }
+        // 保留原事件，让 App 内播放状态、歌词和自定义逻辑继续同步；重复 pause 是幂等的。
         service.emit(MusicEvents.BUTTON_PAUSE, null);
     }
 
     @Override
     public void onStop() {
+        MediaControlLogger.info(service, "收到停止命令");
         service.emit(MusicEvents.BUTTON_STOP, null);
     }
 
@@ -106,11 +142,13 @@ public class ButtonEvents extends MediaSessionCompat.Callback {
 
     @Override
     public void onSkipToPrevious() {
+        MediaControlLogger.info(service, "收到上一首命令");
         service.emit(MusicEvents.BUTTON_SKIP_PREVIOUS, null);
     }
 
     @Override
     public void onSkipToNext() {
+        MediaControlLogger.info(service, "收到下一首命令");
         service.emit(MusicEvents.BUTTON_SKIP_NEXT, null);
     }
 

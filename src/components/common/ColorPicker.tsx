@@ -31,13 +31,10 @@ const hsvToRgb = (h: number, s: number, v: number): [number, number, number] => 
   const c = v * s
   const x = c * (1 - Math.abs(hh % 2 - 1))
   const m = v - c
-  let r = 0, g = 0, b = 0
-  if (hh < 1) { r = c; g = x }
-  else if (hh < 2) { r = x; g = c }
-  else if (hh < 3) { g = c; b = x }
-  else if (hh < 4) { g = x; b = c }
-  else if (hh < 5) { r = x; b = c }
-  else { r = c; b = x }
+  let r = 0
+  let g = 0
+  let b = 0
+  if (hh < 1) { r = c; g = x } else if (hh < 2) { r = x; g = c } else if (hh < 3) { g = c; b = x } else if (hh < 4) { g = x; b = c } else if (hh < 5) { r = x; b = c } else { r = c; b = x }
   return [(r + m) * 255, (g + m) * 255, (b + m) * 255]
 }
 
@@ -48,8 +45,11 @@ const hsvToHex = (h: number, s: number, v: number) => {
 
 const hexToHsv = (hex: string): [number, number, number] => {
   const [r0, g0, b0] = hexToRgb(hex)
-  const r = r0 / 255, g = g0 / 255, b = b0 / 255
-  const max = Math.max(r, g, b), min = Math.min(r, g, b)
+  const r = r0 / 255
+  const g = g0 / 255
+  const b = b0 / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
   const d = max - min
   let h = 0
   if (d !== 0) {
@@ -182,6 +182,8 @@ export default memo(({ color, onChange, onChangeComplete, height = 168, enabled 
         onLayout={e => { setPanelW(e.nativeEvent.layout.width) }}
         onStartShouldSetResponder={() => enabled}
         onMoveShouldSetResponder={() => enabled}
+        onStartShouldSetResponderCapture={() => enabled}
+        onMoveShouldSetResponderCapture={() => enabled}
         onResponderTerminationRequest={() => false}
         onResponderGrant={e => { if (enabled) handlePanel(e, true) }}
         onResponderMove={e => { handlePanel(e, false) }}
@@ -208,6 +210,8 @@ export default memo(({ color, onChange, onChangeComplete, height = 168, enabled 
         onLayout={e => { setHueW(e.nativeEvent.layout.width) }}
         onStartShouldSetResponder={() => enabled}
         onMoveShouldSetResponder={() => enabled}
+        onStartShouldSetResponderCapture={() => enabled}
+        onMoveShouldSetResponderCapture={() => enabled}
         onResponderTerminationRequest={() => false}
         onResponderGrant={e => { if (enabled) handleHue(e, true) }}
         onResponderMove={e => { handleHue(e, false) }}

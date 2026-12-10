@@ -217,6 +217,7 @@ export default memo(() => {
                   color={tint || '#26334F'}
                   onChange={handlePickerChange}
                   onChangeComplete={handlePickerComplete}
+                  enabled
                 />
               </View>
             )

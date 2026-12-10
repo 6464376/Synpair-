@@ -2,6 +2,7 @@ import { View } from 'react-native'
 
 import { useTheme } from '@/store/theme/hook'
 import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
+import { useIsAppleStyle } from '@/store/uiStyle'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
@@ -14,6 +15,7 @@ const Header = () => {
   const id = useNavActiveId()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
+  const isApple = useIsAppleStyle()
 
   return (
     <>
@@ -24,7 +26,7 @@ const Header = () => {
         paddingTop: statusBarHeight + 2,
         paddingBottom: 8,
       }}>
-        <Text style={{ ...styles.title, color: theme['c-font'] }} size={27}>{t(id)}</Text>
+        <Text style={[styles.title, isApple ? styles.titleApple : null, { color: theme['c-font'] }]} size={isApple ? 34 : 27}>{t(id)}</Text>
       </View>
     </>
   )
@@ -45,5 +47,9 @@ const styles = createStyle({
     flex: 1,
     fontWeight: '800',
     letterSpacing: 1.2,
+  },
+  titleApple: {
+    fontWeight: '900',
+    letterSpacing: 0.4,
   },
 })

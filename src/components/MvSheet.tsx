@@ -9,7 +9,7 @@ import Loading from '@/components/common/Loading'
 import { WebView } from 'react-native-webview'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
-import { GlassFrost } from '@/components/common/GlassBlur'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
 import { searchMv, getMvPlayerUrl, getMvSearchPageUrl, type MvInfo } from '@/core/biliMv'
@@ -50,10 +50,10 @@ export default forwardRef<MvSheetType, {}>((_props, ref) => {
       }
       setList(results)
       setPhase('list')
-    }).catch((err: any) => {
-      console.log('mv search failed:', err?.message)
+    }).catch((err: unknown) => {
+      console.log('mv search failed:', err instanceof Error ? err.message : err)
       setPhase('error')
-      setError(err?.message ?? '搜索失败')
+      setError(err instanceof Error && err.message ? err.message : '搜索失败')
     })
   }, [])
 
@@ -77,7 +77,7 @@ export default forwardRef<MvSheetType, {}>((_props, ref) => {
       <Modal ref={modalRef} blur={false} bgColor="rgba(20, 30, 55, 0.36)">
         <View style={styles.host} pointerEvents="box-none">
           <View style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft, maxHeight }]} onStartShouldSetResponder={() => true}>
-            <GlassFrost />
+            <GlassPanel />
             <View style={styles.grabberWrap} pointerEvents="none">
               <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
             </View>

@@ -3,7 +3,7 @@ import { StyleSheet, View, Animated, TouchableOpacity } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
 
 import Modal, { type ModalType } from './Modal'
-import { GlassFrost } from './GlassBlur'
+import { GlassPanel } from './GlassBlur'
 
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
@@ -143,7 +143,7 @@ const Menu = ({
       }}
       onStartShouldSetResponder={() => true}
     >
-      <GlassFrost />
+      <GlassPanel />
       <Animated.ScrollView keyboardShouldPersistTaps={'always'}>
         {
           menus.map((menu, index) => (

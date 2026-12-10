@@ -97,3 +97,39 @@ export const GlassFrost = memo(({ style }: { style?: object }) => {
     />
   )
 })
+
+/**
+ * 弹窗面板用的「真毛玻璃」底：铺一层原生 BlurView，让面板把背后的内容模糊掉，
+ * 而不是把整块屏幕背景模糊。用于 MiniSheet / AppDialog / 播放设置这类弹出面板自身。
+ *
+ * 面板本身是半透明玻璃底 + 这层 BlurView，双击叠出「面板通透、背后内容若隐若现」的质感。
+ * - blur 模式：原生真模糊
+ * - frosted / 其他：降级为半透明雾层（观感接近，不依赖原生）
+ */
+export const GlassPanel = memo(({ style, blurType }: { style?: object, blurType?: 'light' | 'dark' }) => {
+  const glassBlur = useSettingValue('common.glassBlur')
+  const strength = useGlassStrength()
+  const theme = useTheme()
+  const radius = blurRadiusOf(strength)
+
+  if (glassBlur === 'blur' && radius > 0) {
+    return (
+      <BlurView
+        style={[StyleSheet.absoluteFill, style]}
+        pointerEvents="none"
+        blurType={blurType ?? (theme.isDark ? 'dark' : 'light')}
+        blurRadius={radius}
+        reducedTransparencyFallbackColor={theme.isDark ? 'rgba(32, 30, 42, 0.72)' : 'rgba(250, 248, 253, 0.72)'}
+      />
+    )
+  }
+
+  // 非 blur 模式：退化为雾层，观感接近毛玻璃
+  if (glassBlur === 'none' || strength <= 0.02) return null
+  return (
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { backgroundColor: frostColor(theme.isDark, strength, 0.30) }, style]}
+    />
+  )
+})

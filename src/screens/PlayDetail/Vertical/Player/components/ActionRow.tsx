@@ -6,9 +6,11 @@ import { Icon } from '@/components/common/Icon'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
 import { toast, createStyle } from '@/utils/tools'
 import { showMiniSheet } from '@/core/miniSheet'
+import { showPlayModePicker, playModeIcon, playModeLabel } from '@/screens/PlayDetail/components/playMode'
 import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
 import DesktopLyricEnable, { type DesktopLyricEnableType } from '@/components/DesktopLyricEnable'
 import playerState from '@/store/player/state'
@@ -63,6 +65,8 @@ export default () => {
   const musicName = rawInfo?.name ?? ''
   const quality = useSettingValue('player.playQuality')
   const desktopLyricEnable = useSettingValue('desktopLyric.enable')
+  const playMode = useSettingValue('player.togglePlayMethod')
+  const t = useI18n()
   const timeInfo = useTimeInfo()
 
   const musicAddRef = useRef<MusicAddModalType>(null)
@@ -135,22 +139,25 @@ export default () => {
     lyricLayoutRef.current?.show()
   }, [])
 
-  // 「更多」：低频入口收进一张小菜单，主行只放高频操作
+  // 「更多」：播放模式从底部控制栏挪到这里（底部一行 6 颗太挤），
+  // 第一项直接显示当前模式并弹出完整选择面板；低频入口也收在这里
   const handleMore = useCallback(() => {
     void showMiniSheet({
       title: '更多',
       subtitle: musicName,
       items: [
+        { key: 'playMode', label: `播放模式 · ${playModeLabel(playMode)}`, icon: playModeIcon(playMode) },
         { key: 'mv', label: '播放 MV', icon: 'play-outline' },
         { key: 'lyricLayout', label: '歌词布局', icon: 'slider' },
         { key: 'desktopLyric', label: desktopLyricEnable ? '关闭桌面歌词' : '开启桌面歌词', icon: desktopLyricEnable ? 'lyric-off' : 'lyric-on' },
       ],
     }).then(key => {
-      if (key === 'mv') handleMv()
+      if (key === 'playMode') void showPlayModePicker(playMode, t)
+      else if (key === 'mv') handleMv()
       else if (key === 'lyricLayout') handleLyricLayout()
       else if (key === 'desktopLyric') toggleDesktopLyric()
     })
-  }, [musicName, desktopLyricEnable, handleMv, handleLyricLayout, toggleDesktopLyric])
+  }, [musicName, playMode, t, desktopLyricEnable, handleMv, handleLyricLayout, toggleDesktopLyric])
 
   return (
     <View style={styles.container}>

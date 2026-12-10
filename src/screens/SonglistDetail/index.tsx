@@ -14,6 +14,8 @@ import { useHorizontalMode } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { useParallaxColors } from '@/theme/parallaxColors'
+import { useIsAppleStyle } from '@/store/uiStyle'
+import AppleSonglistDetail from '@/screens/Apple/screens/SonglistDetail'
 import { createStyle } from '@/utils/tools'
 
 
@@ -24,6 +26,7 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
   const statusBarHeight = useStatusbarHeight()
   const theme = useTheme()
   const c = useParallaxColors()
+  const isApple = useIsAppleStyle()
 
   // 二级页面同样响应滚动收缩，避免「一级窗口有效、二级窗口失效」
   const { collapse } = useCollapseOnScroll()
@@ -44,6 +47,9 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // 界面二（Apple Music）：走独立的歌单详情组件树
+  if (isApple) return <AppleSonglistDetail componentId={componentId} info={info} />
 
 
   // 横屏 / 平板：内容收进一块圆角玻璃面板，播放条用宽版停在面板底部，

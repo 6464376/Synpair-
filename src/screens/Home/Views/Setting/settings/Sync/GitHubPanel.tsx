@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native'
 
 import Text from '@/components/common/Text'
@@ -8,6 +8,8 @@ import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { showAppDialog } from '@/core/appDialog'
 import { createStyle, toast } from '@/utils/tools'
+import Modal, { type ModalType } from '@/components/common/Modal'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { getUserLists, getListMusics } from '@/utils/listManage'
 import { Block, Note, SoftButton } from '../../components/Controls'
 import FoldSection from '../../components/FoldSection'
@@ -63,6 +65,8 @@ export default memo(() => {
   const [keyword, setKeyword] = useState('')
   // 「立即同步」先弹内容选择，而不是直接开跑
   const [contentOpen, setContentOpen] = useState(false)
+  // 使用说明弹窗
+  const helpRef = useRef<ModalType>(null)
 
   const bound = !!config && isBound(config)
   const selected = useMemo(() => (Array.isArray(scope) ? scope : []), [scope])
@@ -213,7 +217,7 @@ export default memo(() => {
         </View>
         <View style={styles.accountInfo}>
           <Text size={14.5} color={c.label} style={styles.accountTitle} numberOfLines={1}>
-            {bound ? `${config.owner}/${config.repo}` : 'GitHub 歌单同步'}
+            {bound ? `${config.owner}/${config.repo}` : 'GitHub 同步'}
           </Text>
           <Text size={11} color={c.label2} numberOfLines={1}>
             {bound
@@ -221,6 +225,16 @@ export default memo(() => {
               : '把歌单存进自己的 GitHub 仓库，多设备共用一份'}
           </Text>
         </View>
+        <TouchableOpacity
+          style={[styles.helpBtn, { backgroundColor: c.fill }]}
+          activeOpacity={0.6}
+          onPress={() => { helpRef.current?.setVisible(true) }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="GitHub 同步使用说明"
+        >
+          <Icon name="info" size={15} color={c.label2} />
+        </TouchableOpacity>
         {busy === 'bind' ? <ActivityIndicator size="small" color={c.accentText} /> : null}
       </View>
 
@@ -413,6 +427,47 @@ export default memo(() => {
         </Note>
       </Block>
 
+      {/* 使用说明：介绍每个小按键的作用与使用方法 */}
+      <Modal ref={helpRef} bgColor="rgba(18, 14, 28, 0.22)">
+        <View style={styles.helpHost} pointerEvents="box-none">
+          <View style={[styles.helpCard, { backgroundColor: c.glassStrong, borderColor: c.glassBorderSoft, shadowColor: c.glassShadow }]}>
+            <GlassPanel />
+            <View style={styles.helpHead}>
+              <View style={[styles.helpIcon, { backgroundColor: c.accentSoft }]}>
+                <Icon name="info" size={16} color={c.accentText} />
+              </View>
+              <Text size={16} color={c.label} style={styles.helpTitle}>GitHub 同步使用说明</Text>
+            </View>
+            <ScrollView style={styles.helpScroll} showsVerticalScrollIndicator={false}>
+              <Text size={12.5} color={c.label2} style={styles.helpBody}>
+                一、怎么绑定：{'\n'}
+                在 GitHub → Settings → Developer settings 新建一个 Fine-grained token，
+                只勾选目标仓库的「Contents: Read and write」，然后把令牌、用户名、仓库名、
+                文件路径填好，点「验证并绑定」。令牌只保存在本机。
+                {'\n\n'}
+                二、各按键的作用：{'\n'}
+                · 立即同步：先勾选要同步的歌单和内容，确认后上传 / 拉取到仓库；{'\n'}
+                · 检查云端：手动看一次仓库里有没有新改动，有差异会提示，不会自动覆盖；{'\n'}
+                · 全选：一键选中全部歌单（不选默认就是全部）；{'\n'}
+                · 每天自动检查：每天最多查一次，云端有改动才提示；{'\n'}
+                · 同时同步收藏与播放数据：把收藏、不喜欢、最近播放、听歌统计和大部分设置一并同步。
+                {'\n\n'}
+                三、使用方法：{'\n'}
+                先在 A 设备绑定并「立即同步」上传，再到 B 设备绑定同一个仓库后「立即同步」拉取，
+                两边歌单就一致了。同步文件是普通 JSON，可随时在仓库里查看或备份。
+              </Text>
+            </ScrollView>
+            <TouchableOpacity
+              style={[styles.helpOk, { backgroundColor: c.accentSoft }]}
+              activeOpacity={0.65}
+              onPress={() => { helpRef.current?.setVisible(false) }}
+            >
+              <Text size={13} color={c.accentText} style={styles.helpOkText}>知道了</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       <SyncContentDialog
         visible={contentOpen}
         lists={lists}
@@ -454,6 +509,14 @@ const styles = createStyle({
   },
   accountInfo: {
     flex: 1,
+  },
+  helpBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 2,
   },
   accountTitle: {
     fontWeight: '700',
@@ -596,5 +659,55 @@ const styles = createStyle({
     width: 20,
     height: 20,
     borderRadius: 10,
+  },
+  helpHost: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 26,
+  },
+  helpCard: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 24,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 20,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.24,
+    shadowRadius: 26,
+  },
+  helpHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 10,
+  },
+  helpIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpTitle: {
+    flex: 1,
+    fontWeight: '800',
+  },
+  helpScroll: {
+    maxHeight: 360,
+  },
+  helpBody: {
+    lineHeight: 20,
+  },
+  helpOk: {
+    marginTop: 18,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpOkText: {
+    fontWeight: '700',
   },
 })

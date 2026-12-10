@@ -6,6 +6,7 @@ import { Block, Chips, Note, SliderRow } from '../../components/Controls'
 import Text from '@/components/common/Text'
 import CheckBox from '@/components/common/CheckBox'
 import CustomThemePanel from './CustomThemePanel'
+import UiStylePanel from './UiStylePanel'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSettingValue } from '@/store/setting/hook'
 import { useFontSize } from '@/store/common/hook'
@@ -128,6 +129,8 @@ const FontSection = () => {
 
 export default memo(() => (
   <>
+    {/* 界面风格切换：界面一 · 经典（Synpair） / 界面二 · Apple Music */}
+    <UiStylePanel />
     {/* 主题配色单独一块；玻璃外观已拆到独立的「玻璃外观」分类卡，避免重复 */}
     <View style={styles.themeBlock}>
       <CustomThemePanel />

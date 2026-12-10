@@ -7,7 +7,7 @@ import { Icon } from '@/components/common/Icon'
 import CheckBox from '@/components/common/CheckBox'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
-import { GlassFrost } from '@/components/common/GlassBlur'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
@@ -138,7 +138,7 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
           style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft, maxHeight }]}
           onStartShouldSetResponder={() => true}
         >
-          <GlassFrost />
+          <GlassPanel />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>

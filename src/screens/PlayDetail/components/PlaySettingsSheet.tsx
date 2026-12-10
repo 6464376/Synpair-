@@ -7,9 +7,9 @@ import { Icon } from '@/components/common/Icon'
 import Slider from '@/components/common/Slider'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
-import { GlassFrost } from '@/components/common/GlassBlur'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { useWindowSize } from '@/utils/hooks'
-import { createStyle, toast } from '@/utils/tools'
+import { createStyle } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { setPlaybackRate, setVolume, updateMetaData } from '@/plugins/player'
@@ -17,7 +17,8 @@ import { setPlaybackRate as setLyricPlaybackRate } from '@/core/lyric'
 import { PLAY_STYLES } from '@/components/common/PlayStyleRow'
 import { showMiniSheet } from '@/core/miniSheet'
 import playerState from '@/store/player/state'
-import { MUSIC_TOGGLE_MODE, MUSIC_TOGGLE_MODE_LIST } from '@/config/constant'
+import { MUSIC_TOGGLE_MODE } from '@/config/constant'
+import { showPlayModePicker } from './playMode'
 import { useI18n } from '@/lang'
 import TimeoutExitEditModal, { type TimeoutExitEditModalType, useTimeInfo } from '@/components/TimeoutExitEditModal'
 import MusicToggleModal, { type MusicToggleModalType } from '@/screens/Home/Views/Mylist/MusicList/MusicToggleModal'
@@ -225,14 +226,6 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
     })
   }, [playStyle])
 
-  const cyclePlayMode = useCallback(() => {
-    let index = MUSIC_TOGGLE_MODE_LIST.indexOf(togglePlayMethod)
-    if (++index >= MUSIC_TOGGLE_MODE_LIST.length) index = 0
-    const mode = MUSIC_TOGGLE_MODE_LIST[index]
-    updateSetting({ 'player.togglePlayMethod': mode })
-    toast(t(MODE_NAME[mode] ?? 'play_list_loop'))
-  }, [t, togglePlayMethod])
-
   const getSource = () => {
     const info = playerState.playMusicInfo.musicInfo
     if (!info) return ''
@@ -246,12 +239,12 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
 
   return (
     <>
-    <Modal ref={modalRef} blur={false} bgColor="rgba(20, 30, 55, 0.36)" onHide={() => { setVisible(false) }}>
+    <Modal ref={modalRef} bgColor="rgba(20, 30, 55, 0.32)" onHide={() => { setVisible(false) }}>
       <View style={styles.host} pointerEvents="box-none">
         <View
           style={[styles.sheet, { backgroundColor: surface, borderColor: c.glassBorderSoft, maxHeight }]}
         >
-          <GlassFrost />
+          <GlassPanel />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>
@@ -278,7 +271,7 @@ export default forwardRef<PlaySettingsSheetType, {}>((props, ref) => {
             keyboardShouldPersistTaps="handled"
           >
             <Text size={11} color={c.label3} style={styles.groupTitle}>播放</Text>
-            <LinkRow label="播放模式" value={modeLabel} onPress={cyclePlayMode} />
+            <LinkRow label="播放模式" value={modeLabel} onPress={() => { void showPlayModePicker(togglePlayMethod, t) }} />
             <LinkRow
               label="定时退出"
               value={timeInfo.active ? '已开启' : '未开启'}

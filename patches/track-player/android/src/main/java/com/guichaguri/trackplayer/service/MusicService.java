@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
+import android.view.KeyEvent;
 
 import androidx.core.app.NotificationCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -24,7 +25,7 @@ import javax.annotation.Nullable;
 public class MusicService extends HeadlessJsTaskService {
 
     /** TuneWithU：通知栏自定义按钮（收藏 / 桌面歌词）走这个 action */
-    public static final String ACTION_NOTIFICATION_BUTTON = "com.tunewithu.NOTIFICATION_BUTTON";
+    public static final String ACTION_NOTIFICATION_BUTTON = "com.synpair.NOTIFICATION_BUTTON";
 
     MusicManager manager;
     Handler handler;
@@ -59,6 +60,7 @@ public class MusicService extends HeadlessJsTaskService {
             manager.destroy();
             manager = null;
         }
+        MediaControlLogger.info(this, "媒体服务已销毁");
     }
 
     private void onStartForeground() {
@@ -109,7 +111,18 @@ public class MusicService extends HeadlessJsTaskService {
             onStartForeground();
 
             if(manager != null) {
-                MediaButtonReceiver.handleIntent(manager.getMetadata().getSession(), intent);
+                try {
+                    MediaButtonReceiver.handleIntent(manager.getMetadata().getSession(), intent);
+                } catch (RuntimeException error) {
+                    KeyEvent keyEvent = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                    MediaControlLogger.error(this, "分发媒体按键异常："
+                            + (keyEvent == null ? "无 KeyEvent" : "keyCode=" + keyEvent.getKeyCode())
+                            + "，" + error);
+                }
+            } else {
+                KeyEvent keyEvent = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                MediaControlLogger.error(this, "媒体服务尚未初始化，无法处理按键："
+                        + (keyEvent == null ? "无 KeyEvent" : "keyCode=" + keyEvent.getKeyCode()));
             }
 
             return START_NOT_STICKY;

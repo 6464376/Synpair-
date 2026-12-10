@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import { TextInput, TouchableOpacity, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -39,7 +39,7 @@ const PRESET_COLORS = [
 export default memo(() => {
   const c = useParallaxColors()
   const bgMode = (useSettingValue('theme.bgMode') as string) || 'default'
-  const bgColor = (useSettingValue('theme.bgColor') as string) || ''
+  const bgColor = useSettingValue('theme.bgColor') || ''
 
   const [showPicker, setShowPicker] = useState(false)
   const applyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -63,6 +63,22 @@ export default memo(() => {
     if (applyTimer.current) clearTimeout(applyTimer.current)
     writeColor(hex)
   }, [writeColor])
+
+  // HEX 输入框：本地暂存输入，合法的 6 位十六进制才落地
+  const [hexInput, setHexInput] = useState('')
+  useEffect(() => {
+    if (!showPicker) setHexInput(bgColor ? bgColor.toUpperCase() : '')
+  }, [bgColor, showPicker])
+
+  const handleHexSubmit = useCallback(() => {
+    const raw = hexInput.trim().replace(/^#/, '')
+    const full = raw.length === 3
+      ? raw.split('').map(ch => ch + ch).join('')
+      : raw
+    if (/^[0-9a-fA-F]{6}$/.test(full)) {
+      writeColor(`#${full.toUpperCase()}`)
+    }
+  }, [hexInput, writeColor])
 
   return (
     <FoldSection
@@ -141,7 +157,26 @@ export default memo(() => {
                         color={bgColor || '#26334F'}
                         onChange={handlePickerChange}
                         onChangeComplete={handlePickerComplete}
+                        enabled
                       />
+                      {/* 十六进制输入：拖不动/拖不准时，直接输入精确颜色 */}
+                      <View style={[styles.hexRow, { backgroundColor: c.fill, borderColor: c.glassBorderSoft }]}>
+                        <Text size={12} color={c.label3} style={styles.hexHash}>#</Text>
+                        <TextInput
+                          style={[styles.hexInput, { color: c.label }]}
+                          value={hexInput.replace(/^#/, '')}
+                          onChangeText={text => { setHexInput(text.replace(/[^0-9a-fA-F]/g, '').slice(0, 6)) }}
+                          onSubmitEditing={handleHexSubmit}
+                          onBlur={handleHexSubmit}
+                          placeholder="输入 6 位十六进制颜色，如 FF6699"
+                          placeholderTextColor={c.label3}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          returnKeyType="done"
+                          maxLength={6}
+                        />
+                        <View style={[styles.hexPreview, { backgroundColor: bgColor || c.label3 }]} />
+                      </View>
                     </View>
                   )
                 : null}
@@ -216,6 +251,33 @@ const styles = createStyle({
   },
   pickerWrap: {
     marginTop: 6,
+  },
+  hexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  hexHash: {
+    fontWeight: '700',
+  },
+  hexInput: {
+    flex: 1,
+    height: '100%',
+    padding: 0,
+    fontSize: 13,
+    letterSpacing: 1,
+  },
+  hexPreview: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.12)',
   },
   hint: {
     lineHeight: 15,

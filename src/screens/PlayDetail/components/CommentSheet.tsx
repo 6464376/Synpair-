@@ -8,7 +8,7 @@ import { Icon } from '@/components/common/Icon'
 import Image from '@/components/common/Image'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
-import { GlassFrost } from '@/components/common/GlassBlur'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { createStyle, toast } from '@/utils/tools'
@@ -58,7 +58,7 @@ const NewPage = memo(({ activeId, musicInfo, onUpdateTotal }: {
  * 评论迷你窗口（小于 3/4 屏的底部悬浮卡）
  * 结构：拖动条 + 歌名 + 精彩/最新分段 + 刷新 + 评论列表 + 底部输入条
  */
-const CommentSheet = ({ visible, onHide }: { visible: boolean; onHide: () => void }) => {
+const CommentSheet = ({ visible, onHide }: { visible: boolean, onHide: () => void }) => {
   const c = useParallaxColors()
   const theme = useTheme()
   const surface = useSheetSurface()
@@ -134,7 +134,7 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean; onHide: () => voi
     toast('评论发表功能暂未开放，可到对应音源 App 里评论')
   }
 
-  const onlineInfo = musicInfo && musicInfo.source != 'local' ? musicInfo as LX.Music.MusicInfoOnline : null
+  const onlineInfo = musicInfo && musicInfo.source != 'local' ? musicInfo : null
   const cover = (musicInfo as any)?.pic as string | undefined
   const currentTotal = activeId == 'hot' ? total.hot : total.new
 
@@ -156,7 +156,7 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean; onHide: () => voi
           ]}
           onStartShouldSetResponder={() => true}
         >
-          <GlassFrost />
+          <GlassPanel />
           <View style={styles.grabberWrap} pointerEvents="none">
             <View style={[styles.grabber, { backgroundColor: c.separatorStrong }]} />
           </View>

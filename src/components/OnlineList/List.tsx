@@ -1,9 +1,14 @@
-import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
+import {
+  useMemo, useRef, useState, forwardRef, useImperativeHandle,
+  createElement, isValidElement, type ComponentType,
+} from 'react'
+import {
+  Animated, type FlatList, type FlatListProps, RefreshControl, View,
+  type NativeScrollEvent, type NativeSyntheticEvent,
+} from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
 import ListItem, { ITEM_HEIGHT } from './ListItem'
-import Reveal from '@/components/common/Reveal'
 import { createStyle, getRowInfo, type RowInfoType } from '@/utils/tools'
 import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
@@ -17,8 +22,16 @@ import { useSettingValue } from '@/store/setting/hook'
 import { reportScroll } from '@/utils/scrollDirection'
 import { useBottomScrollPadding } from '@/utils/scrollPadding'
 import { useGlassScrollBar } from '@/components/common/GlassScrollBar'
+import { useCardGlass } from '@/components/common/ListGlassCard'
+import ScrollFold, { FOLD_PRESET } from '@/components/common/ScrollFold'
+import { accentForIndex, solidCardColor } from '@/theme/cardColors'
+import { useScrollBoundaryBounce } from '@/utils/scrollBounce'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
+
+const FOLD = FOLD_PRESET.list
+// header 高度不固定，用 onLayout 实测后补进折叠内容坐标，折叠线才不会偏移
+const AnimatedFlatList = Animated.FlatList
 
 export type {
   RowInfoType,
@@ -75,9 +88,17 @@ const List = forwardRef<ListType, ListProps>(({
   const rowInfo = useRef(getRowInfo(rowType))
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
+  // 整份列表只订阅一次玻璃配色，传给每一行，避免几十行各挂主题/设置订阅
+  const cardGlass = useCardGlass()
+  // 滚动位置：Animated.event(useNativeDriver: true) 驱动，折叠插值全在原生 UI 线程
+  const scrollY = useRef(new Animated.Value(0)).current
+  // 歌单详情页等会传一个高度不固定的 header；实测后补进折叠内容坐标
+  const [headerHeight, setHeaderHeight] = useState(0)
   // 底部半屏留白：悬浮播放条 / Dock 会盖住列表末尾，留出空白后最后一项能滑到屏幕中部，
   // 也让「划到底还能继续划」的手感在所有在线列表里一致
   const bottomScrollPadding = useBottomScrollPadding()
+  // 划到顶 / 到底轻轻弹一下（边界回弹）
+  const { bounceY, onScrollEndDrag, onMomentumScrollEnd } = useScrollBoundaryBounce()
   // const currentListIdRef = useRef('')
   // console.log('render music list')
 
@@ -187,25 +208,61 @@ const List = forwardRef<ListType, ListProps>(({
   }
 
 
-  const renderItem: FlatListType['renderItem'] = ({ item, index }) => (
-    <Reveal index={index}>
-      <ListItem
-        item={item}
-        index={index}
-        showSource={showSource}
-        onPress={handlePress}
-        onLongPress={handleLongPress}
-        onShowMenu={onShowMenu}
-        selectedList={selectedList}
-        rowInfo={rowInfo.current}
-        isShowAlbumName={isShowAlbumName}
-        isShowInterval={isShowInterval}
-      />
-    </Reveal>
-  )
+  // header 外层包一层测量 View：拿到真实高度后再算折叠坐标，避免歌单详情页
+  // 这类带大 header 的列表出现「折叠线偏移 / 顶部卡片提前被钉住」。
+  const measuredHeader = useMemo(() => {
+    if (!ListHeaderComponent) return null
+    const inner = isValidElement(ListHeaderComponent)
+      ? ListHeaderComponent
+      : createElement(ListHeaderComponent as ComponentType<unknown>)
+    return (
+      <View onLayout={e => {
+        const h = e.nativeEvent.layout.height
+        setHeaderHeight(prev => Math.abs(prev - h) < 1 ? prev : h)
+      }}>
+        {inner}
+      </View>
+    )
+  }, [ListHeaderComponent])
+
+  const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
+    // 横屏双列：同一行共享 baseOffset，左右卡片才不会错开
+    const row = Math.floor(index / (rowInfo.current.rowNum ?? 1))
+    const cardColor = solidCardColor(accentForIndex(row), theme.isDark)
+    return (
+      // 参考视频式真实堆叠：卡片本身被钉在顶部、上层盖住下层；
+      // 被压到后面的卡片由 ScrollFold 用 opacity 淡出（原生驱动）。
+      <ScrollFold
+        scrollY={scrollY}
+        baseOffset={headerHeight + row * ITEM_HEIGHT}
+        itemHeight={ITEM_HEIGHT}
+        stackIndex={row}
+        preset={FOLD}
+      >
+        {/* 不放入场动画：进入列表时所有卡片静止呈现，点击才由 ListItem 内的
+            BounceTouchable 提供「点哪个弹哪个」的轻弹反馈 */}
+        <ListItem
+          item={item}
+          index={index}
+          showSource={showSource}
+          onPress={handlePress}
+          onLongPress={handleLongPress}
+          onShowMenu={onShowMenu}
+          selectedList={selectedList}
+          rowInfo={rowInfo.current}
+          isShowAlbumName={isShowAlbumName}
+          isShowInterval={isShowInterval}
+          cardGlass={cardGlass}
+          cardColor={cardColor}
+        />
+      </ScrollFold>
+    )
+  }
   const getkey: FlatListType['keyExtractor'] = item => item.id
   const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
-    return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
+    // 横屏双列：同一行共享行偏移，否则 scrollToIndex 会定位错行
+    const row = Math.floor(index / (rowInfo.current.rowNum ?? 1))
+    return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * row, index }
   }
   const refreshControl = useMemo(() => (
     <RefreshControl
@@ -242,37 +299,46 @@ const List = forwardRef<ListType, ListProps>(({
 
   return (
     <View style={styles.scrollWrap}>
-      <FlatList
+      <AnimatedFlatList
         ref={flatListRef}
-        style={styles.list}
+        style={[styles.list, { transform: [{ translateY: bounceY }] }]}
+        onScrollEndDrag={onScrollEndDrag}
+        onMomentumScrollEnd={onMomentumScrollEnd}
         contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
         showsVerticalScrollIndicator={false}
+        // 原生驱动：折叠插值全部跑在原生 UI 线程，滚动帧不再逐帧过 JS 桥。
+        // Animated.event 在 useNativeDriver 下仍会调用 listener，滚动条 / 方向上报照常。
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          {
+            useNativeDriver: true,
+            listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+              scrollBar.handlers.onScroll(e)
+              reportScroll(e.nativeEvent.contentOffset.y)
+            },
+          },
+        )}
+        scrollEventThrottle={16}
         onLayout={scrollBar.handlers.onLayout}
         onContentSizeChange={scrollBar.handlers.onContentSizeChange}
         data={currentList}
         numColumns={rowInfo.current.rowNum}
         horizontal={false}
-        maxToRenderPerBatch={4}
-        // updateCellsBatchingPeriod={80}
-        windowSize={8}
-        removeClippedSubviews={true}
+        // 钉在顶部的卡片 layout 已滚出视口，必须关掉原生裁剪；
+        // 每 cell 只有 1 个插值节点，窗口不必放大，保持常规值最省
+        removeClippedSubviews={false}
+        windowSize={6}
+        maxToRenderPerBatch={6}
         initialNumToRender={12}
         renderItem={renderItem}
         keyExtractor={getkey}
         getItemLayout={getItemLayout}
-        // onRefresh={onRefresh}
-        // refreshing={refreshing}
         onEndReachedThreshold={0.5}
         onEndReached={handleLoadMore}
         progressViewOffset={progressViewOffset}
-        ListHeaderComponent={ListHeaderComponent}
+        ListHeaderComponent={measuredHeader}
         refreshControl={refreshControl}
         ListFooterComponent={footerComponent}
-        scrollEventThrottle={32}
-        onScroll={e => {
-          scrollBar.handlers.onScroll(e)
-          reportScroll(e.nativeEvent.contentOffset.y)
-        }}
       />
       {scrollBar.scrollBar}
     </View>

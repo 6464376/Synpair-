@@ -12,7 +12,7 @@ import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { useParallaxColors } from '@/theme/parallaxColors'
-import { clipboardWriteText, createStyle, requestStoragePermission, checkStoragePermissions, toast } from '@/utils/tools'
+import { clipboardWriteText, createStyle, toast } from '@/utils/tools'
 import { openFolder } from '@/utils/nativeModules/utils'
 import { showMiniSheet } from '@/core/miniSheet'
 import {
@@ -80,7 +80,7 @@ export default memo(({ onBack }: { onBack: () => void }) => {
   }, [entries, filter])
 
   const counts = useMemo(() => {
-    const result = {} as Record<LogCategory, number>
+    const result: Record<LogCategory, number> = { app: 0, source: 0, feature: 0 }
     LOG_CATEGORIES.forEach(cat => { result[cat] = 0 })
     entries.forEach(item => {
       if (result[item.cat] == null) result[item.cat] = 0
@@ -124,8 +124,8 @@ export default memo(({ onBack }: { onBack: () => void }) => {
     if (!scope) return
     setExporting(true)
     try {
-      const granted = await checkStoragePermissions() || await requestStoragePermission()
-      if (!granted) { toast('没有存储权限，无法写入下载文件夹'); return }
+      // Android 10+ 通过 MediaStore 写下载目录，不需要旧式存储权限。
+      // 导出函数会在公共目录不可用时自动退回应用私有目录并返回真实路径。
       const result = await exportLogs(scope as LogCategory | 'all')
       if (!result) { toast('该分类下没有可导出的日志'); return }
       setLastExport(getLastExportLabel())
@@ -172,6 +172,8 @@ export default memo(({ onBack }: { onBack: () => void }) => {
       toast('日志已清空')
       setEntries([])
       setExpanded({})
+    }).catch((err: any) => {
+      toast(`清空失败：${err?.message ?? '请检查存储状态'}`)
     })
   }, [])
 

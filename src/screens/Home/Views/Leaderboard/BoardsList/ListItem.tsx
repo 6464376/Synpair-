@@ -94,7 +94,7 @@ export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMe
 
 const styles = createStyle({
   card: {
-    width: '48.2%',
+    width: '100%',
     minHeight: 188,
     borderRadius: 22,
     paddingHorizontal: 13,

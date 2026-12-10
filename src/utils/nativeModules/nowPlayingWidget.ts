@@ -63,6 +63,8 @@ const cacheCover = async(picUrl: string | null | undefined, id: string | null | 
 
 /** 切歌时调用 */
 export const pushNowPlayingMusic = (music: LX.Music.MusicInfo | LX.Download.ListItem | null) => {
+  // 桌面小组件已移除，原生模块不再注册，这里直接跳过（也不再下载封面）。
+  if (!bridge) return
   const info = unwrap(music)
   title = info?.name ?? ''
   artist = info?.singer ?? ''
@@ -80,6 +82,7 @@ export const pushNowPlayingMusic = (music: LX.Music.MusicInfo | LX.Download.List
 
 /** 播放/暂停时调用 */
 export const pushNowPlayingStatus = (value: boolean) => {
+  if (!bridge) return
   if (playing === value) return
   playing = value
   push()

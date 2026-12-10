@@ -22,14 +22,8 @@ export default memo(() => {
 
   const list = useMemo(() => {
     return [
-      { id: 'capsule', name: t('setting_basic_play_bar_style_capsule') },
-      { id: 'progress', name: t('setting_basic_play_bar_style_progress') },
       { id: 'card', name: t('setting_basic_play_bar_style_card') },
-      { id: 'minimal', name: t('setting_basic_play_bar_style_minimal') },
       { id: 'wave', name: t('setting_basic_play_bar_style_wave') },
-      { id: 'lyric', name: t('setting_basic_play_bar_style_lyric') },
-      { id: 'compact', name: t('setting_basic_play_bar_style_compact') },
-      { id: 'pill', name: t('setting_basic_play_bar_style_pill') },
     ] as const
   }, [t])
 

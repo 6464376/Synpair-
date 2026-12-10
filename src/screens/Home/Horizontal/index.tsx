@@ -47,6 +47,7 @@ export default () => {
       <View
         style={[
           styles.root,
+          wide ? styles.rootWide : null,
           {
             paddingTop: statusBarHeight + (compact ? 4 : 8),
             paddingBottom: edge,
@@ -94,6 +95,10 @@ const styles = createStyle({
     paddingRight: 10,
     paddingBottom: 10,
   },
+  rootWide: {
+    // 平板宽屏：侧栏 + 内容面板整体水平居中，左右留白对称，不再整体贴左
+    justifyContent: 'center',
+  },
   panel: {
     flex: 1,
     marginLeft: 10,
@@ -119,7 +124,8 @@ const styles = createStyle({
   },
   panelWide: {
     maxWidth: 1040,
-    alignSelf: 'stretch',
+    flexGrow: 1,
+    flexShrink: 1,
   },
   playerDock: {
     alignItems: 'center',

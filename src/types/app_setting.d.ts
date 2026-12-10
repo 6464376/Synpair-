@@ -122,6 +122,21 @@ declare global {
       'common.showSplashSlogan': boolean
 
       /**
+       * 开屏 Slogan 垂直位置（距屏幕底部距离，单位 %，默认 8，范围 0~60）
+       */
+      'common.splashSloganBottom': number
+
+      /**
+       * 开屏 Slogan 逐字浮现速度（百分比，100 = 1.0× 默认，范围 50~200）
+       */
+      'common.splashSloganSpeed': number
+
+      /**
+       * 开屏 Slogan 自定义背景图（相册/文件路径，空串用默认品牌背景）
+       */
+      'common.splashSloganBgImage': string
+
+      /**
        * 通知栏 / 锁屏媒体卡的按钮，数组顺序即显示顺序
        * prev 上一首 · play 播放暂停 · next 下一首 · rewind 快退 · forward 快进
        * stop 停止 · love 收藏 · desktopLyric 桌面歌词开关 · lockLyric 歌词锁定
@@ -148,6 +163,11 @@ declare global {
        * 桌面小组件背景样式：auto(跟随封面取色) | dark(深色) | light(浅色)
        */
       'common.widgetTheme': 'auto' | 'dark' | 'light'
+
+      /**
+       * 软件图标：default | red | blue | pink | purple | gold | graywhite
+       */
+      'common.appIcon': string
 
       /**
        * 主题id
@@ -404,6 +424,11 @@ declare global {
 
       /** GitHub 移植功能开关（默认关闭） */
       'ui.metroTilePress': boolean
+
+      /**
+       * 界面风格：synpair = 界面一（现有悬浮玻璃 Dock）；apple = 界面二（高仿 Apple Music）
+       */
+      'ui.style': 'synpair' | 'apple'
 
       /**
        * 播放详情页-是否显示封面氛围光

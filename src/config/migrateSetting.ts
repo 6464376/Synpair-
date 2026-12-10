@@ -62,6 +62,10 @@ export const migrateOldSetting = (setting: any): Partial<LX.AppSetting> => {
  * 本项目版本链：
  *   2.3 → 2.4：音频卸载在部分设备上有问题（无声 / 卡住 / 切歌异常），
  *              官方从 1.9.3 起默认禁用。升级时对「2.3 老配置」关一次，之后尊重用户自己打开。
+ *   2.4 → 2.5：播放条与歌词相关设置统一「内置默认、不再暴露开关」，对老配置强制归位一次：
+ *              播放条底部间距固定 0、键盘弹出隐藏播放栏、歌词转繁体、预加载统一 5 首；
+ *              迷你播放条只剩大卡片/波形，旧的 capsule 等样式统一回「大卡片」（保留用户已选的 card/wave）。
+ *   2.5 → 2.6：歌词转繁体反悔——全局语言默认简体，歌词也不应被转成繁体，把 isS2t 强制归回 false。
  *
  * 注：多音源 apiSourceList 的迁移是「幂等」的（isArray 检查），不受版本闸门影响，每次跑最安全。
  */
@@ -70,6 +74,33 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
 
   if (setting.version == '2.3') {
     if (setting['player.isEnableAudioOffload']) setting['player.isEnableAudioOffload'] = false
+  }
+
+  if (setting.version == '2.4') {
+    // 播放条与底部间距：固定 0px（不再提供滑杆）
+    setting['common.playBarBottomGap'] = 0
+    // 弹出键盘默认隐藏播放栏
+    setting['common.autoHidePlayBar'] = true
+    // 允许通过底栏进度条调整进度（内置默认开启）
+    setting['common.allowProgressBarSeek'] = true
+    // 迷你播放条：只保留大卡片(card)与波形(wave)，旧的样式统一回大卡片
+    const validPlayBarStyles = ['card', 'wave']
+    if (!validPlayBarStyles.includes(setting['common.playBarStyle'])) {
+      setting['common.playBarStyle'] = 'card'
+    }
+    // 歌词预加载 / 歌曲地址解析预加载：统一固定 5 首
+    setting['player.lyricPreloadCount'] = 5
+    setting['player.musicPreloadCount'] = 5
+  }
+
+  if (setting.version == '2.5') {
+    // 歌词转繁体反悔：全局语言默认简体，歌词也不再转繁体
+    setting['player.isS2t'] = false
+  }
+
+  if (setting.version == '2.6') {
+    // 双界面：默认保持界面一（Synpair 玻璃 Dock），老用户不自动切到 Apple Music
+    setting['ui.style'] = 'synpair'
   }
 
   // 多音源：老版本只有单音源，迁移为「启用列表 = [当前音源]」

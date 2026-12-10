@@ -5,7 +5,7 @@ import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import Switch from '@/components/common/CheckBox/Switch'
 import Modal, { type ModalType } from '@/components/common/Modal'
-import { GlassFrost } from '@/components/common/GlassBlur'
+import { GlassPanel } from '@/components/common/GlassBlur'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { createStyle } from '@/utils/tools'
 import type { SyncChoice } from '@/core/playlistSync'
@@ -81,7 +81,7 @@ export default memo(({ visible, lists, selected, includeData, onClose, onConfirm
     <Modal ref={modalRef} blur={false} bgColor="rgba(18, 14, 28, 0.26)" onHide={onClose}>
       <View style={styles.host} pointerEvents="box-none">
         <View style={[styles.card, { backgroundColor: c.glassStrong, borderColor: c.glassBorderSoft, shadowColor: c.glassShadow }]}>
-          <GlassFrost />
+          <GlassPanel />
           <View style={styles.head}>
             <View style={styles.headText}>
               <Text size={17} color={c.label} style={styles.title}>立即同步</Text>

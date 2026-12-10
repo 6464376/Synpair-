@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
-import ListMenu, { type ListMenuType } from './ListMenu'
+import ListMenu, { type ListMenuType, type Position } from './ListMenu'
 import ListNameEdit, { type ListNameEditType } from './ListNameEdit'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
 import { handleExport, handleImport, handleImportMediaFile, handleRemove, handleSync } from './listAction'
@@ -19,7 +19,6 @@ import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
 import { setActiveList } from '@/core/list'
 import Loading from '@/components/common/Loading'
-import { type Position } from './ListMenu'
 import { requestSyncNow } from '@/core/settingPanel'
 import { showAppDialog } from '@/core/appDialog'
 import { reportScroll } from '@/utils/scrollDirection'
@@ -222,7 +221,7 @@ export default ({ onOpenList, onOpenDownloads }: { onOpenList: () => void, onOpe
     <>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomScrollPadding }]}
+        contentContainerStyle={[styles.content, isHorizontalMode ? styles.contentHorizontal : null, { paddingBottom: bottomScrollPadding }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="always"
         onScroll={({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => { reportScroll(nativeEvent.contentOffset.y) }}
@@ -263,7 +262,7 @@ export default ({ onOpenList, onOpenDownloads }: { onOpenList: () => void, onOpe
 
         <SectionTitle title="其他" />
         <GlassCard>
-          <NavRow icon="available_updates" title="歌单同步" desc={cloudDesc} tint={TINT_CLOUD} onPress={() => { void handleSyncCloud() }} />
+          <NavRow icon="available_updates" title="歌单同步" desc={cloudDesc} tint={TINT_CLOUD} onPress={handleSyncCloud} />
           <NavRow icon="add_folder" title="本地歌曲" desc="从文件夹导入音频文件" tint={TINT_LOCAL} onPress={handleImportLocal} />
           <NavRow icon="download-2" title="已下载歌曲" desc="查看下载记录、平台、大小与保存路径" tint={TINT_DOWNLOAD} onPress={onOpenDownloads} />
           <NavRow icon="music_time" title="听歌统计" desc="播放次数、时长与年度歌手" tint={TINT_STAT} onPress={openStat} />
@@ -304,6 +303,12 @@ const styles = createStyle({
   content: {
     paddingHorizontal: 16,
     paddingTop: 2,
+  },
+  contentHorizontal: {
+    // 横屏：资料库列表限宽居中，避免横向拉满、右侧大片空白
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   // 竖屏时全局 Header 已显示标题，这里只留很小的间距，避免顶部出现一大块空白
   headerSpacer: {

@@ -68,8 +68,13 @@ const LOG_FILE = `${LOG_DIR}/app.log`
 const CRASH_FILE = `${LOG_DIR}/crash.log`
 /** 崩溃标记：存在就说明上次是异常退出，下次启动据此自动导出 */
 const CRASH_FLAG = `${LOG_DIR}/crash.pending`
+/** 双重保险：主崩溃记录失败时的独立备份（标记时间 + 错误内容合在一个文件，一次写更可靠） */
+const CRASH_BACKUP_FILE = `${LOG_DIR}/crash.backup`
 const META_FILE = `${LOG_DIR}/meta.json`
 const LEGACY_FILE = `${temporaryDirectoryPath}/error.log`
+/** 原生媒体服务独立写日志，覆盖 JS 已退出或尚未恢复的后台场景 */
+const NATIVE_MEDIA_FILE = `${LOG_DIR}/media-control.log`
+const NATIVE_MEDIA_OLD_FILE = `${LOG_DIR}/media-control.old.log`
 
 /** 最多保留多少条（超出后按最旧的丢弃） */
 const MAX_ENTRIES = 1500
@@ -86,6 +91,32 @@ let seq = 0
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let queue: LogEntry[] = []
 let writesSinceCheck = 0
+/** 所有写入串行执行，避免防抖 flush、清空和压缩互相覆盖 */
+let writeChain: Promise<void> = Promise.resolve()
+let lastWriteError = ''
+let lastSuccessfulWrite = 0
+let failedWriteBatches = 0
+
+export interface LogHealth {
+  ready: boolean
+  lastWriteError: string
+  lastSuccessfulWrite: number
+  failedWriteBatches: number
+  queued: number
+}
+
+export const getLogHealth = (): LogHealth => ({
+  ready,
+  lastWriteError,
+  lastSuccessfulWrite,
+  failedWriteBatches,
+  queued: queue.length,
+})
+
+const recordWriteError = (err: unknown) => {
+  failedWriteBatches += 1
+  lastWriteError = safeStringify(err)
+}
 
 const pad = (n: number) => (n < 10 ? `0${n}` : String(n))
 
@@ -101,7 +132,7 @@ const safeStringify = (value: any): string => {
   if (value instanceof Error) return value.stack ?? `${value.name}: ${value.message}`
   try {
     const text = JSON.stringify(value)
-    return text === undefined ? String(value) : text
+    return text ?? String(value)
   } catch {
     return String(value)
   }
@@ -120,7 +151,7 @@ const joinMsg = (msgs: any[]) => msgs.map(safeStringify).join(' ')
 export const formatError = (err: unknown, hint?: string): string => {
   const e = err as any
   const name = e?.name ? `${e.name}: ` : ''
-  const message = e?.message != null ? String(e.message) : safeStringify(err)
+  const message = String(e?.message ?? safeStringify(err))
   const stack = typeof e?.stack === 'string' ? e.stack : ''
 
   // 去掉堆栈第一行（就是 name+message，避免和前面重复）
@@ -158,16 +189,21 @@ const flush = () => {
   if (!ready || !queue.length) return
   const items = queue
   queue = []
-  try {
-    void appendFile(LOG_FILE, items.map(item => JSON.stringify(item)).join('\n') + '\n')
-      .then(() => {
-        writesSinceCheck += items.length
-        if (writesSinceCheck < 60) return
+  writeChain = writeChain.then(async() => {
+    try {
+      await appendFile(LOG_FILE, items.map(item => JSON.stringify(item)).join('\n') + '\n')
+      lastWriteError = ''
+      lastSuccessfulWrite = Date.now()
+      writesSinceCheck += items.length
+      if (writesSinceCheck >= 60) {
         writesSinceCheck = 0
-        void compactIfNeeded()
-      })
-      .catch(() => {})
-  } catch {}
+        await compactIfNeeded()
+      }
+    } catch (err) {
+      // 写不回原队列会造成无限重复；保留失败状态，由自检和日志页明确暴露。
+      recordWriteError(err)
+    }
+  })
 }
 
 const scheduleFlush = () => {
@@ -183,7 +219,9 @@ const compactIfNeeded = async() => {
     const all = await readEntriesFromFile()
     const keep = all.slice(-Math.floor(MAX_ENTRIES * 0.7))
     await writeFile(LOG_FILE, keep.map(item => JSON.stringify(item)).join('\n') + '\n')
-  } catch {}
+  } catch (err) {
+    recordWriteError(err)
+  }
 }
 
 const LEGACY_CAT_MAP: Record<string, LogCategory> = {
@@ -203,10 +241,10 @@ const LEGACY_CAT_MAP: Record<string, LogCategory> = {
 }
 const normalizeCat = (cat: unknown): LogCategory => LEGACY_CAT_MAP[String(cat)] ?? 'app'
 
-const readEntriesFromFile = async(): Promise<LogEntry[]> => {
+const readEntriesFromFile = async(path = LOG_FILE): Promise<LogEntry[]> => {
   try {
-    if (!await existsFile(LOG_FILE)) return []
-    const text = await readFile(LOG_FILE, 'utf8')
+    if (!await existsFile(path)) return []
+    const text = await readFile(path, 'utf8')
     if (!text) return []
     const list: LogEntry[] = []
     for (const line of text.split('\n')) {
@@ -227,7 +265,9 @@ const readEntriesFromFile = async(): Promise<LogEntry[]> => {
 const writeMeta = async() => {
   try {
     await writeFile(META_FILE, JSON.stringify(meta))
-  } catch {}
+  } catch (err) {
+    recordWriteError(err)
+  }
 }
 
 /** 把老版本的纯文本日志（cache/error.log）导入成结构化条目 */
@@ -278,16 +318,18 @@ export const init = async() => {
       await writeMeta()
     }
     if (!await existsFile(LOG_FILE)) await writeFile(LOG_FILE, '')
-  } catch {}
+  } catch (err) {
+    recordWriteError(err)
+  }
   ready = true
   flush()
   void importLegacy()
 }
 
-const push = (level: LogLevel, cat: LogCategory, msg: string) => {
+const push = (level: LogLevel, cat: LogCategory, msg: string, diagnostic = false) => {
   if (!msg) return
-  // 只记问题：info 是「启动完成 / 播放成功」这类流水账，永远不落盘
-  if (level === 'info') return
+  // 普通 info 仍是低频兼容接口；只有明确标记的诊断事件（媒体控制等）允许落盘。
+  if (level === 'info' && !diagnostic) return
   if (!meta.enabled) return
   const entry = makeEntry(level, cat, msg)
   queue.push(entry)
@@ -301,12 +343,7 @@ const flushNow = () => {
     clearTimeout(flushTimer)
     flushTimer = null
   }
-  if (!ready || !queue.length) return
-  const items = queue
-  queue = []
-  try {
-    void appendFile(LOG_FILE, items.map(item => JSON.stringify(item)).join('\n') + '\n').catch(() => {})
-  } catch {}
+  flush()
 }
 
 /**
@@ -320,9 +357,16 @@ const pushCrash = (msgs: any[], fatal: boolean) => {
   const entry = makeEntry('error', 'app', msg)
   const line = JSON.stringify(entry) + '\n'
   try {
-    void appendFile(CRASH_FILE, line).catch(() => {})
-    if (fatal) void writeFile(CRASH_FLAG, String(entry.time)).catch(() => {})
-  } catch {}
+    void appendFile(CRASH_FILE, line).catch(recordWriteError)
+    if (fatal) {
+      void writeFile(CRASH_FLAG, String(entry.time)).catch(recordWriteError)
+      // 双重保险：主路径（crash.pending + crash.log）万一没写成，这里单独留一份备份；
+      // 下次启动检测到主标记缺失时会回退读取这份备份，确保闪退一定被记录
+      void writeFile(CRASH_BACKUP_FILE, `${entry.time}\n${line}`).catch(recordWriteError)
+    }
+  } catch (err) {
+    recordWriteError(err)
+  }
   // 崩溃不走 800ms 防抖：先进队列，再立刻冲一次
   queue.push(entry)
   flushNow()
@@ -332,6 +376,12 @@ const pushWithLevel = (level: LogLevel, cat: LogCategory, msgs: any[]) => {
   const msg = joinMsg(msgs)
   if (!msg || msg.startsWith('%c')) return
   push(level, cat, msg)
+}
+
+const pushDiagnostic = (level: LogLevel, cat: LogCategory, msgs: any[]) => {
+  const msg = joinMsg(msgs)
+  if (!msg || msg.startsWith('%c')) return
+  push(level, cat, msg, true)
 }
 
 export const log = {
@@ -352,6 +402,11 @@ export const log = {
   perf(...msgs: any[]) { pushWithLevel('info', 'app', msgs) },
   perfWarn(...msgs: any[]) { pushWithLevel('warn', 'app', msgs) },
   perfError(...msgs: any[]) { pushWithLevel('error', 'app', msgs) },
+
+  /** 媒体控制诊断：允许 info 落盘，用于还原后台按键和播放器的完整链路 */
+  media(...msgs: any[]) { pushDiagnostic('info', 'feature', msgs) },
+  mediaWarn(...msgs: any[]) { pushDiagnostic('warn', 'feature', msgs) },
+  mediaError(...msgs: any[]) { pushDiagnostic('error', 'feature', msgs) },
 
   /** 启动、切页等生命周期（流水账，不落盘） */
   event(...msgs: any[]) { pushWithLevel('info', 'app', msgs) },
@@ -390,7 +445,16 @@ export const log = {
 }
 
 export const getLogEntries = async(): Promise<LogEntry[]> => {
-  const list = await readEntriesFromFile()
+  flush()
+  // 等已经开始的追加写完，避免日志页刚好漏掉最近一批；随后入队的仍合并显示。
+  const pending = writeChain
+  await pending
+  const [appEntries, nativeEntries, nativeOldEntries] = await Promise.all([
+    readEntriesFromFile(),
+    readEntriesFromFile(NATIVE_MEDIA_FILE),
+    readEntriesFromFile(NATIVE_MEDIA_OLD_FILE),
+  ])
+  const list = [...appEntries, ...nativeOldEntries, ...nativeEntries]
   if (queue.length) list.push(...queue)
   list.sort((a, b) => b.time - a.time)
   return list.length > MAX_ENTRIES ? list.slice(0, MAX_ENTRIES) : list
@@ -404,9 +468,28 @@ export const getLogs = async() => {
 
 export const clearLogs = async() => {
   queue = []
-  try {
-    await writeFile(LOG_FILE, '')
-  } catch {}
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushTimer = null
+  }
+  let failure: unknown = null
+  writeChain = writeChain.then(async() => {
+    try {
+      await writeFile(LOG_FILE, '')
+      await Promise.all([
+        unlink(NATIVE_MEDIA_FILE).catch(() => {}),
+        unlink(NATIVE_MEDIA_OLD_FILE).catch(() => {}),
+      ])
+      lastWriteError = ''
+      lastSuccessfulWrite = Date.now()
+    } catch (err) {
+      failure = err
+      recordWriteError(err)
+    }
+  })
+  await writeChain
+  if (failure instanceof Error) throw failure
+  if (failure) throw new Error(safeStringify(failure))
 }
 
 export const isLogEnabled = () => meta.enabled
@@ -432,7 +515,7 @@ export const getLogDir = () => LOG_DIR
 export const getExportDir = () => `${externalStorageDirectoryPath}/Download/Synpair/logs`
 
 const countByCategory = (list: LogEntry[]) => {
-  const result = {} as Record<LogCategory, number>
+  const result: Record<LogCategory, number> = { app: 0, source: 0, feature: 0 }
   LOG_CATEGORIES.forEach(cat => { result[cat] = 0 })
   list.forEach(item => {
     if (result[item.cat] == null) result[item.cat] = 0
@@ -583,9 +666,22 @@ export interface CrashReportResult {
  */
 export const handleCrashReportOnBoot = async(): Promise<CrashReportResult | null> => {
   try {
-    if (!await existsFile(CRASH_FLAG)) return null
-    const flagTime = Number(await readFile(CRASH_FLAG, 'utf8').catch(() => '')) || Date.now()
-    const crashText = await readFile(CRASH_FILE, 'utf8').catch(() => '')
+    let flagTime: number | null = null
+    let crashText = ''
+
+    // 主路径：crash.pending 标记 + crash.log 专档
+    if (await existsFile(CRASH_FLAG)) {
+      flagTime = Number(await readFile(CRASH_FLAG, 'utf8').catch(() => '')) || Date.now()
+      crashText = await readFile(CRASH_FILE, 'utf8').catch(() => '')
+    } else if (await existsFile(CRASH_BACKUP_FILE)) {
+      // 双重保险：主标记没写成（主路径失败），回退读独立备份
+      const backup = await readFile(CRASH_BACKUP_FILE, 'utf8').catch(() => '')
+      const nl = backup.indexOf('\n')
+      flagTime = nl > 0 ? Number(backup.slice(0, nl)) || Date.now() : Date.now()
+      crashText = nl > 0 ? backup.slice(nl + 1) : backup
+    }
+    if (flagTime === null) return null
+
     const entries = (await getLogEntries()).filter(item => item.level === 'error').slice(0, 120)
 
     const rule = '─'.repeat(46)
@@ -640,6 +736,7 @@ export const handleCrashReportOnBoot = async(): Promise<CrashReportResult | null
 
     await unlink(CRASH_FLAG).catch(() => {})
     await writeFile(CRASH_FILE, '').catch(() => {})
+    await unlink(CRASH_BACKUP_FILE).catch(() => {})
     return saved ? { path: saved, count: entries.length } : null
   } catch {
     return null

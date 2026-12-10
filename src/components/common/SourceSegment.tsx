@@ -23,7 +23,7 @@ export interface SourceSegmentItem {
 
 interface Props {
   /** 音源列表（已 i18n 化后的 { label, action }） */
-  items: Readonly<Array<SourceSegmentItem>>
+  items: readonly SourceSegmentItem[]
   /** 当前选中音源 */
   active: string
   /** 点某段时回调（传入 action） */
@@ -41,14 +41,37 @@ interface Props {
 }
 
 /**
+ * 各平台品牌色：选中与未选中都带品牌色，一眼能认。
+ * action -> 品牌主色
+ */
+const BRAND_COLOR: Record<string, string> = {
+  kw: '#FF7A1A', // 酷我：橙
+  wy: '#E53935', // 网易：红
+  kg: '#3D8BFF', // 酷狗：蓝
+  tx: '#2ECC71', // 企鹅：绿
+  mg: '#FF5A8C', // 咪咕：粉
+  qs: '#00C2A8', // 汽水：青绿
+  bd: '#7C5CFF', // 百度：蓝紫
+}
+
+/** 给 hex 颜色加 alpha（转成 rgba） */
+const withAlpha = (hex: string, alpha: number): string => {
+  const h = hex.replace('#', '')
+  const r = parseInt(h.substring(0, 2), 16)
+  const g = parseInt(h.substring(2, 4), 16)
+  const b = parseInt(h.substring(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+/**
  * 音源分段控件：一整段圆角底槽 + 选中段滑动高亮，点一下直接切平台。
  *
- * 自适应两种形态：
- * 1. 均分分段：音源少、每段能完整放下文字时，均分铺满整行，滑块平滑滑动。
- * 2. 横向滚动胶囊：音源多、均分后文字会被截断（如 4 字中文名）时，
- *    自动降级为「每段按文字自适应宽度 + 可横向滚动」，保证平台名永远完整显示。
+ * 每个平台用各自的品牌色区分；选中的平台品牌色滑块 + 高饱和文字，
+ * 未选中的平台用淡化的品牌色文字。
  *
- * 「现在就听」和「搜索」共用，保证风格统一。
+ * 自适应两种形态：
+ * 1. 均分分段：音源少时均分铺满整行，滑块平滑滑动、精确对齐。
+ * 2. 横向滚动胶囊：音源多放不下时降级为可横向滚动，平台名永远完整。
  */
 export default function SourceSegment({
   items,
@@ -71,11 +94,10 @@ export default function SourceSegment({
 
   const effectiveWidth = measuredWidth || containerWidth
 
-  // 单段最小宽度：4 字中文名 + 左右内边距，保证文字不被截断。
-  // 粗略估算：中文约 1 字 = fontSize px，4 字 = 4*fontSize，再加 24px 内边距。
-  const minSegmentWidth = fontSize * 4 + 24
+  // 单段「可容纳的最小字号」对应的宽度：宁可缩字号也不截断。
+  const minFontSize = 9
 
-  // 均分宽度（正确扣除 track 自身 padding GAP*2 和 rail 的 horizontalPadding）
+  // 均分宽度（正确扣除 track 自身 padding GAP*2）
   const dividedWidth = useMemo(() => {
     if (items.length < 2) return 0
     const width = effectiveWidth || 375
@@ -83,18 +105,42 @@ export default function SourceSegment({
     return Math.floor((inner - GAP * (items.length - 1)) / items.length)
   }, [items.length, effectiveWidth, horizontalPadding])
 
-  // 是否够均分：均分后每段 >= 最小宽度，就均分；否则横向滚动
-  const scrollable = items.length >= 2 && dividedWidth < minSegmentWidth
+  // 最长的音源名（按字符数），决定均分后每段文字是否需要缩字号
+  const maxChars = useMemo(
+    () => items.reduce((m, s) => Math.max(m, s.label.length), 0),
+    [items],
+  )
 
-  // 每段实际宽度：均分用 dividedWidth；横向滚动按文字自适应（4字 + 内边距）
-  const segmentWidth = scrollable ? minSegmentWidth : dividedWidth
+  // 均分后每段可用文字宽度（扣除左右 8px 内边距）
+  const textWidth = Math.max(0, dividedWidth - 16)
+
+  // 均分时该用什么字号：默认 fontSize；放不下最长名就按比例缩小（但不低于 minFontSize）
+  const renderFontSize = useMemo(() => {
+    if (textWidth <= 0) return fontSize
+    const need = maxChars * fontSize
+    if (need <= textWidth) return fontSize
+    const scaled = Math.floor(textWidth / maxChars)
+    return Math.max(minFontSize, Math.min(fontSize, scaled))
+  }, [textWidth, maxChars, fontSize, minFontSize])
+
+  // 是否降级为横向滚动：只有均分后连「最小字号 + 1 字也放不下」时才滚动
+  const scrollable = items.length >= 2 && dividedWidth < (minFontSize + 16)
+
+  // 每段实际宽度：均分用 dividedWidth；横向滚动按最长文字自适应
+  const segmentWidth = scrollable
+    ? Math.max(minFontSize * maxChars + 16, 56)
+    : dividedWidth
 
   const activeIndex = items.findIndex(s => s.action === active)
 
+  // 滑块位移：均分模式下 item 依次相邻，第 n 个 item 左边距 = GAP + n*(segmentWidth + GAP)
+  // thumb 自身 left=GAP 已对齐第一个 item，故 translateX = n*(segmentWidth + GAP)。
+  // 用 spring 平滑滑动，视觉上滑块精确跟随。
   useEffect(() => {
     if (segmentWidth <= 0) return
+    const to = Math.max(0, activeIndex) * (segmentWidth + GAP)
     Animated.spring(slide, {
-      toValue: Math.max(0, activeIndex) * (segmentWidth + GAP),
+      toValue: to,
       useNativeDriver: true,
       friction: 8,
       tension: 90,
@@ -105,6 +151,7 @@ export default function SourceSegment({
 
   const renderItem = (item: SourceSegmentItem) => {
     const isActive = item.action === active
+    const brand = BRAND_COLOR[item.action] || c.accent
     return (
       <TouchableOpacity
         key={String(item.action)}
@@ -116,10 +163,12 @@ export default function SourceSegment({
         accessibilityState={{ selected: isActive }}
       >
         <Text
-          size={fontSize}
-          color={isActive ? c.accentText : c.label2}
+          size={scrollable ? fontSize : renderFontSize}
+          color={isActive ? brand : withAlpha(brand, 0.55)}
           style={isActive ? styles.textActive : styles.text}
           numberOfLines={1}
+          adjustsFontSizeToFit={!scrollable}
+          minimumFontScale={scrollable ? 1 : minFontSize / fontSize}
         >
           {item.label}
         </Text>
@@ -127,16 +176,18 @@ export default function SourceSegment({
     )
   }
 
+  const activeBrand = BRAND_COLOR[items[activeIndex]?.action] || c.accent
+
   const track = (
-    <View style={[styles.track, { backgroundColor: c.fill, borderColor: c.glassBorderSoft }]}>
+    <View style={[styles.track, { backgroundColor: c.fill, borderColor: c.glassBorderSoft }, !scrollable ? styles.trackFill : null]}>
       <Animated.View
         pointerEvents="none"
         style={[
           styles.thumb,
           {
             width: segmentWidth,
-            backgroundColor: c.accentSoft,
-            borderColor: c.accent,
+            backgroundColor: withAlpha(activeBrand, 0.18),
+            borderColor: activeBrand,
             transform: [{ translateX: slide }],
           },
         ]}
@@ -175,9 +226,15 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     padding: GAP,
+    gap: GAP,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
+  },
+  // 均分模式下撑满整行，让每段按 dividedWidth 均分铺满；
+  // 横向滚动模式不加此样式，保持内容自适应宽度。
+  trackFill: {
+    alignSelf: 'stretch',
   },
   thumb: {
     position: 'absolute',
@@ -195,6 +252,6 @@ const styles = createStyle({
     fontWeight: '600',
   },
   textActive: {
-    fontWeight: '700',
+    fontWeight: '800',
   },
 })

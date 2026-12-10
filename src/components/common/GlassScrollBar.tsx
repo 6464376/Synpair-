@@ -54,6 +54,8 @@ export const useGlassScrollBar = ({
   const metricsRef = useRef(metrics)
   metricsRef.current = metrics
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 滚动条当前是否可见：避免每帧滚动都 stopAnimation + 新建 timing（明显的每帧浪费） */
+  const shownRef = useRef(false)
 
   useEffect(() => {
     return () => {
@@ -63,13 +65,18 @@ export const useGlassScrollBar = ({
 
   const reveal = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current)
-    opacity.stopAnimation()
-    Animated.timing(opacity, {
-      toValue: 1,
-      duration: 120,
-      useNativeDriver: true,
-    }).start()
+    // 只有「隐藏 → 显示」这一次才启动淡入动画；滚动过程中仅重置淡出计时器
+    if (!shownRef.current) {
+      shownRef.current = true
+      opacity.stopAnimation()
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 120,
+        useNativeDriver: true,
+      }).start()
+    }
     hideTimer.current = setTimeout(() => {
+      shownRef.current = false
       Animated.timing(opacity, {
         toValue: 0,
         duration: 380,

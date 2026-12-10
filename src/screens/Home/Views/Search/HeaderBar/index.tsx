@@ -68,7 +68,11 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onSe
           <SourceSegment
             items={sourceList}
             active={String(source)}
-            onChange={action => { onSourceChange(action as Sources[number]) }}
+            onChange={action => {
+              // 同步本地 source，否则 active 不更新、滑块不会跟随点击移动
+              setSource(action as Sources[number])
+              onSourceChange(action as Sources[number])
+            }}
             horizontalPadding={0}
             fontSize={12}
             height={28}

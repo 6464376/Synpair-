@@ -2,6 +2,8 @@ import Content from './Content'
 import PlayerBar from '@/components/player/PlayerBar'
 import MiniRecordPlayer from '@/components/player/MiniRecordPlayer'
 import BottomDock from '@/components/common/BottomDock'
+import AppleHome from '@/screens/Apple'
+import { useIsAppleStyle } from '@/store/uiStyle'
 import { Animated, PanResponder } from 'react-native'
 import { useEffect, useMemo, useState } from 'react'
 import { useSettingValue } from '@/store/setting/hook'
@@ -15,7 +17,10 @@ const DOCK_TOP = DOCK_BOTTOM + DOCK_HEIGHT
 // 唱片机 / Dock 按键距底高度（收缩态两者同一水平线）
 const COLLAPSE_BOTTOM = 28
 
-export default () => {
+/**
+ * 界面一：现有 Synpair 玻璃 Dock 布局（可收缩播放条 + 唱片机 + 悬浮玻璃 Dock）
+ */
+const SynpairHome = () => {
   // 播放条与 Dock 之间的间距，可自行调节
   const gap = Number(useSettingValue('common.playBarBottomGap') ?? 6)
 
@@ -38,9 +43,6 @@ export default () => {
   const playerOpacity = playerCollapse.collapse.interpolate({ inputRange: [0, 0.32, 1], outputRange: [1, 0, 0] })
 
   // 播放条位置：Dock 展开时在 Dock 上方（位置A），Dock 收缩时下沉到底部取代 Dock（位置B）
-  // 注意：bottom 不能用 native driver 驱动的 Animated.Value 做插值（会报
-  // 「Attempting to run JS driven animation on animated node that has been moved to native」），
-  // 所以这里固定在最低点 COLLAPSE_BOTTOM，再用 translateY 上移/下移（transform 原生驱动支持）。
   const playerTranslateY = dockCollapse.collapse.interpolate({
     inputRange: [0, 1],
     outputRange: [-(DOCK_TOP + gap - COLLAPSE_BOTTOM), 0],
@@ -48,10 +50,7 @@ export default () => {
 
   // ---- 唱片机：仅在收缩态显示（展开态完全淡出）----
   const discScale = playerCollapse.collapse.interpolate({ inputRange: [0, 1], outputRange: [0, 1] })
-  // 等控制栏基本收完了再出现，避免两个状态在同一帧里互相压着
   const discOpacity = playerCollapse.collapse.interpolate({ inputRange: [0, 0.62, 1], outputRange: [0, 0, 1] })
-  // 关键修复：只收缩控制栏、Dock 还展开时，唱片机会正好落在 Dock 身上。
-  // 这里让它跟着 Dock 的状态上移——Dock 展开就升到 Dock 上方，Dock 收起才回到底部原位。
   const discTranslateY = dockCollapse.collapse.interpolate({
     inputRange: [0, 1],
     outputRange: [-(DOCK_TOP + gap - COLLAPSE_BOTTOM), 0],
@@ -129,4 +128,9 @@ export default () => {
       />
     </>
   )
+}
+
+export default () => {
+  const isApple = useIsAppleStyle()
+  return isApple ? <AppleHome /> : <SynpairHome />
 }

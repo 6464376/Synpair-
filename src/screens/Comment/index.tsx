@@ -17,6 +17,8 @@ import playerState from '@/store/player/state'
 import { pop } from '@/navigation'
 import commonState from '@/store/common/state'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { useIsAppleStyle } from '@/store/uiStyle'
+import AppleComment from '@/screens/Apple/screens/Comment'
 
 type ActiveId = 'hot' | 'new'
 
@@ -71,6 +73,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   const c = useParallaxColors()
   const surface = useSheetSurface()
   const statusBarHeight = useStatusbarHeight()
+  const isApple = useIsAppleStyle()
   const [total, setTotal] = useState({ hot: 0, new: 0 })
   const [draft, setDraft] = useState('')
 
@@ -121,6 +124,9 @@ export default memo(({ componentId }: { componentId: string }) => {
   const handleSend = () => {
     toast('评论发表功能暂未开放，可到对应音源 App 里评论')
   }
+
+  // 界面二（Apple Music）：走独立的评论页组件树
+  if (isApple) return <AppleComment componentId={componentId} />
 
   return (
     <PageContent>

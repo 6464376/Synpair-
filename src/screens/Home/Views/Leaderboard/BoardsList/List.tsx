@@ -56,15 +56,16 @@ export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, r
         {
           list.map((item, index) => {
             return (
-              <ListItem
-                key={item.id}
-                item={item}
-                index={index}
-                longPressIndex={longPressIndex}
-                activeId={activeId}
-                onShowMenu={handleShowMenu}
-                onBoundChange={handleBoundChange}
-              />
+              <View key={item.id} style={styles.gridItem}>
+                <ListItem
+                  item={item}
+                  index={index}
+                  longPressIndex={longPressIndex}
+                  activeId={activeId}
+                  onShowMenu={handleShowMenu}
+                  onBoundChange={handleBoundChange}
+                />
+              </View>
             )
           })
         }
@@ -87,5 +88,11 @@ const styles = createStyle({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+  },
+  // 榜单卡片：竖屏两列并排；横屏侧栏窄（约 110~180px）时自动降到单列，
+  // 否则卡片被压成极窄竖条、标题竖排截断（minWidth 触发 flexWrap 换行）。
+  gridItem: {
+    width: '48.2%',
+    minWidth: 150,
   },
 })
