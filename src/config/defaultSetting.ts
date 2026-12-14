@@ -42,6 +42,11 @@ const defaultSetting: LX.AppSetting = {
   'player.togglePlayMethod': 'listLoop',
   'player.playQuality': '128k',
   'player.autoQualityByDevice': true,
+  // 播放失败时自动切换音源脚本
+  'player.enableAutoToggleSource': false,
+  'player.toggleSourceMaxRetry': 3,
+  // 播放失败处理策略队列（按顺序执行）
+  'player.failureStrategy': ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource'],
   'player.playStyle': 'vinyl',
   'player.isSavePlayTime': false,
   'player.volume': 1,
@@ -88,6 +93,12 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.vertical.style.lyricPreviewAlign': 'center',
   'playDetail.vertical.style.lyricPreviewPosition': 'center',
   'playDetail.vertical.style.lyricPreviewOffset': 0,
+  // 播放页歌词高亮颜色（空 = 跟随主题强调色）
+  'playDetail.lyricHighlightColor': '',
+  // 播放器页背景模式：none(无) | blur(封面模糊) | original(封面原画)
+  'playDetail.playerBackgroundMode': 'none',
+  // 歌词页背景模式：none(无) | blur(封面模糊) | original(封面原画)
+  'playDetail.lyricBackgroundMode': 'none',
 
   'desktopLyric.enable': false,
   'desktopLyric.isLock': false,
@@ -116,6 +127,9 @@ const defaultSetting: LX.AppSetting = {
   'list.addMusicLocationType': 'top',
 
   'download.fileName': '歌名 - 歌手',
+  'download.path': '',
+  // 同时下载的歌曲数（1 ~ 5）
+  'download.concurrentCount': 3,
 
   'sync.enable': false,
   // GitHub 歌单同步：绑定仓库后每天自动检查一次；空数组表示同步全部用户歌单

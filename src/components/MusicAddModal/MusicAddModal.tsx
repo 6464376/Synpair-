@@ -74,11 +74,11 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   }
 
   return (
-    <Dialog ref={dialogRef} onHide={handleHide}>
+    <Dialog ref={dialogRef} onHide={handleHide} title={selectInfo.isMove ? '移动到歌单' : '添加到歌单'}>
       {
         selectInfo.musicInfo
           ? (<>
-              <Title musicInfo={selectInfo.musicInfo} isMove={selectInfo.isMove} />
+              <Title musicInfo={selectInfo.musicInfo} />
               <List musicInfo={selectInfo.musicInfo} onPress={handleSelect} />
             </>)
           : null

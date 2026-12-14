@@ -17,9 +17,15 @@ export default {
     global.state_event.playInfoChanged({ ...state.playInfo })
   },
   setPlayMusicInfo(listId: string | null, musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null, isTempPlay: boolean = false) {
-    state.playMusicInfo = { listId, musicInfo, isTempPlay }
+    state.playMusicInfo = { listId, musicInfo, isTempPlay, actualSource: null }
 
     global.state_event.playMusicInfoChanged(state.playMusicInfo)
+  },
+  setActualSource(source: string | null) {
+    if (state.playMusicInfo.musicInfo) {
+      state.playMusicInfo.actualSource = source
+      global.state_event.playMusicInfoChanged(state.playMusicInfo)
+    }
   },
   setMusicInfo(_musicInfo: Partial<LX.Player.MusicInfo>) {
     for (const key of musicInfoKeys) {
@@ -109,5 +115,9 @@ export default {
   },
   setLastLyric(lrc?: string) {
     state.lastLyric = lrc
+  },
+  setPlayQuality(quality: LX.Quality) {
+    state.playQuality = quality
+    global.state_event.playQualityChanged(quality)
   },
 }

@@ -164,6 +164,18 @@ export const clearListDetail = () => {
 }
 
 /**
+ * 同步读取歌单第 1 页的内存缓存（命中才返回，否则 null）。
+ * 供歌单详情页在 loadList 时先同步判断「能不能立即渲染」，
+ * 避免先 clearListDetail + setList([]) 造成进页闪白。
+ */
+export const getListDetailCache = (id: string, source: LX.OnlineSource): ListDetailInfo | null => {
+  const listKey = `sdetail__${source}__${id}`
+  const listCache = cache.get(listKey) as LimitDetailCache | undefined
+  const pageCache = listCache?.get(`${listKey}__1`) as DetailPageCache | undefined
+  return pageCache?.data ?? null
+}
+
+/**
  * 获取歌单内单页歌曲
  * @param id 歌单id
  * @param source 歌单源

@@ -32,6 +32,7 @@ import { addPlay as addPlayStat, addSeconds as addSecondsStat } from '@/store/pl
 import { addPlayHistory } from '@/core/playHistory'
 import { preloadLyrics } from '@/core/lyricPreload'
 import { preloadMusicUrls } from '@/core/musicPreload'
+import { executeFailureStrategy } from './playerErrorHandler'
 import { log, formatError } from '@/utils/log'
 
 // import { checkMusicFileAvailable } from '@renderer/utils/music'
@@ -160,12 +161,22 @@ export const setMusicUrl = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   void getMusicPlayUrl(musicInfo, isRefresh).then((url) => {
     if (!url) return
     setResource(musicInfo, url, playerState.progress.nowPlayTime)
-  }).catch((err: any) => {
-    console.log(err)
+  }).catch(async (err: any) => {
     // 播放失败是用户最常反馈的一类，归到「音源」。
     // 用 formatError 拼出「错误信息 + 可读调用栈」，不再只留一句
     // 「Cannot convert undefined value to object」这种定位不到来源的话。
     log.sourceError(`播放失败：${describeMusic(musicInfo)}\n${formatError(err)}`)
+    // 播放失败策略：按设置依次 降音质 → 换平台 → 换音源 → 播下一首，断网时优先本地文件兜底
+    try {
+      const result = await executeFailureStrategy(musicInfo, isRefresh ?? false, err)
+      if (result?.url) {
+        setStatusText('已切换备用音源播放')
+        setResource(musicInfo, result.url, playerState.progress.nowPlayTime)
+        return
+      }
+    } catch (strategyErr: any) {
+      log.sourceWarn(`播放失败策略执行异常：${strategyErr?.message ?? strategyErr}`)
+    }
     setStatusText(err.message as string)
     global.app_event.error()
     addDelayNextTimeout()

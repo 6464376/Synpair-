@@ -2,15 +2,14 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
-  ScrollView,
   StyleSheet,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
-import { useTheme } from '@/store/theme/hook'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { clipboardWriteText, createStyle, toast } from '@/utils/tools'
 import { openFolder } from '@/utils/nativeModules/utils'
@@ -24,8 +23,12 @@ import {
   getLogEntries,
   LOG_CATEGORIES,
   LOG_CATEGORY_LABELS,
+  LOG_SOURCE_LABELS,
+  LOG_SOURCE,
   type LogCategory,
   type LogEntry,
+  type LogLevel,
+  type LogSource,
 } from '@/utils/log'
 import { reportScroll } from '@/utils/scrollDirection'
 import { useBottomScrollPadding } from '@/utils/scrollPadding'
@@ -40,21 +43,37 @@ const FILTERS: Array<{ id: 'all' | LogCategory, label: string }> = [
 
 type FilterId = typeof FILTERS[number]['id']
 
+// 级别语义色（与项目其它地方统一）：
+//   错误 = 项目统一错误红、警告 = 项目统一警告橙（这两个是语义色，不跟随主题）；
+//   信息 = 跟随主题强调色（c.accentText），"全部级别"用中性灰。
+const ERROR_TINT = '#D9483F'
+const WARN_TINT = '#D98324'
+
+const LEVEL_FILTERS: Array<{ id: 'all' | LogLevel, label: string, tint?: string, bg?: string }> = [
+  { id: 'all', label: '全部级别' },
+  { id: 'error', label: '错误', tint: ERROR_TINT, bg: 'rgba(217,72,63,0.12)' },
+  { id: 'warn', label: '警告', tint: WARN_TINT, bg: 'rgba(217,131,36,0.12)' },
+  { id: 'info', label: '信息' },
+]
+
+const SOURCE_FILTERS: Array<{ id: 'all' | LogSource, label: string }> = [
+  { id: 'all', label: '全部来源' },
+  ...(Object.keys(LOG_SOURCE) as LogSource[]).map(s => ({ id: s as LogSource, label: LOG_SOURCE_LABELS[s] })),
+]
+
 const categoryLabel = (cat: LogCategory) => LOG_CATEGORY_LABELS[cat] ?? cat
 
-const levelTint = (level: LogEntry['level'], isDark: boolean) => {
-  if (level === 'error') return isDark ? '#FF6B60' : '#D9483F'
-  if (level === 'warn') return isDark ? '#F2A94E' : '#D98324'
-  return isDark ? '#8AB0FF' : '#4C7EF3'
-}
+const sourceLabel = (source?: LogSource) => (source ? LOG_SOURCE_LABELS[source] ?? source : '')
 
 export default memo(({ onBack }: { onBack: () => void }) => {
-  const theme = useTheme()
   const c = useParallaxColors()
   const bottomScrollPadding = useBottomScrollPadding()
 
   const [entries, setEntries] = useState<LogEntry[]>([])
   const [filter, setFilter] = useState<FilterId>('all')
+  const [sourceFilter, setSourceFilter] = useState<'all' | LogSource>('all')
+  const [levelFilter, setLevelFilter] = useState<'all' | LogLevel>('all')
+  const [keyword, setKeyword] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -75,9 +94,19 @@ export default memo(({ onBack }: { onBack: () => void }) => {
   }, [reload])
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return entries
-    return entries.filter(item => item.cat === filter)
-  }, [entries, filter])
+    let list = entries
+    if (filter !== 'all') list = list.filter(item => item.cat === filter)
+    if (sourceFilter !== 'all') list = list.filter(item => item.source === sourceFilter)
+    if (levelFilter !== 'all') list = list.filter(item => item.level === levelFilter)
+    const kw = keyword.trim().toLowerCase()
+    if (kw) {
+      list = list.filter(item => {
+        const hay = `${item.msg}\n${item.location ?? ''}\n${item.tag ?? ''}\n${sourceLabel(item.source)}`.toLowerCase()
+        return hay.includes(kw)
+      })
+    }
+    return list
+  }, [entries, filter, sourceFilter, levelFilter, keyword])
 
   const counts = useMemo(() => {
     const result: Record<LogCategory, number> = { app: 0, source: 0, feature: 0 }
@@ -90,7 +119,8 @@ export default memo(({ onBack }: { onBack: () => void }) => {
   }, [entries])
 
   const handleCopyOne = useCallback((item: LogEntry) => {
-    clipboardWriteText(`[${formatTime(item.time)}] ${item.level.toUpperCase()} ${categoryLabel(item.cat)}\n${item.msg}`)
+    const meta = [sourceLabel(item.source), item.location ? `@ ${item.location}` : ''].filter(Boolean).join(' ')
+    clipboardWriteText(`[${formatTime(item.time)}] ${item.level.toUpperCase()} ${categoryLabel(item.cat)}${meta ? ' ' + meta : ''}\n${item.msg}`)
     toast('已复制这一条')
   }, [])
 
@@ -99,9 +129,10 @@ export default memo(({ onBack }: { onBack: () => void }) => {
       toast('还没有日志可复制')
       return
     }
-    const text = filtered.slice().reverse().map(item =>
-      `[${formatTime(item.time)}] ${item.level.toUpperCase()} ${categoryLabel(item.cat)}\n${item.msg}`,
-    ).join('\n\n')
+    const text = filtered.slice().reverse().map(item => {
+      const meta = [sourceLabel(item.source), item.location ? `@ ${item.location}` : ''].filter(Boolean).join(' ')
+      return `[${formatTime(item.time)}] ${item.level.toUpperCase()} ${categoryLabel(item.cat)}${meta ? ' ' + meta : ''}\n${item.msg}`
+    }).join('\n\n')
     clipboardWriteText(text)
     toast(`已复制 ${filtered.length} 条`)
   }, [filtered])
@@ -179,12 +210,21 @@ export default memo(({ onBack }: { onBack: () => void }) => {
 
   const renderItem = useCallback(({ item }: { item: LogEntry }) => {
     const isOpen = expanded[item.id]
-    const tint = levelTint(item.level, theme.isDark)
+    const tint = item.level === 'error' ? ERROR_TINT : item.level === 'warn' ? WARN_TINT : c.accentText
+    const catLabel = categoryLabel(item.cat)
+    const srcLabel = sourceLabel(item.source)
     return (
       <View style={[styles.item, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
         <View style={styles.itemHead}>
           <View style={[styles.dot, { backgroundColor: tint }]} />
-          <Text size={10.5} color={c.label2} style={styles.itemCat}>{categoryLabel(item.cat)}</Text>
+          {/* 大类徽章（软件/音源/功能） */}
+          <View style={[styles.catBadge, { backgroundColor: c.fill }]}>
+            <Text size={9.5} color={c.label2} style={styles.catBadgeText}>{catLabel}</Text>
+          </View>
+          {/* 细分来源（播放/歌词/下载…） */}
+          {srcLabel
+            ? <Text size={10.5} color={c.label} style={styles.itemSource}>{srcLabel}</Text>
+            : null}
           <Text size={10.5} color={c.label3} style={styles.itemTime}>{formatTime(item.time, false)}</Text>
           <TouchableOpacity
             style={[styles.copyBtn, { backgroundColor: c.fill }]}
@@ -195,6 +235,9 @@ export default memo(({ onBack }: { onBack: () => void }) => {
             <Text size={10.5} color={c.label2} style={styles.copyText}>复制</Text>
           </TouchableOpacity>
         </View>
+        {item.location
+          ? <Text size={10} color={c.accentText} style={styles.itemLocation} numberOfLines={1}>{item.location}</Text>
+          : null}
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => { setExpanded(prev => ({ ...prev, [item.id]: !isOpen })) }}
@@ -213,7 +256,7 @@ export default memo(({ onBack }: { onBack: () => void }) => {
         </TouchableOpacity>
       </View>
     )
-  }, [c, expanded, handleCopyOne, theme.isDark])
+  }, [c, expanded, handleCopyOne])
 
   const header = (
     <View>
@@ -221,9 +264,9 @@ export default memo(({ onBack }: { onBack: () => void }) => {
       <View style={styles.hero}>
         <View style={styles.heroText}>
           <Text size={27} color={c.label} style={styles.heroTitle}>运行日志</Text>
-          <Text size={12} color={c.label2} style={styles.heroDesc}>只记软件、音源、功能这三类问题</Text>
+          <Text size={12} color={c.label2} style={styles.heroDesc}>每条都带来源与代码位置，可直接定位到具体代码</Text>
         </View>
-        <View style={[styles.heroTile, { backgroundColor: '#5A84E7' }]}>
+        <View style={[styles.heroTile, { backgroundColor: c.accent }]}>
           <Icon name="list-order" size={18} color="#fff" />
         </View>
       </View>
@@ -245,7 +288,7 @@ export default memo(({ onBack }: { onBack: () => void }) => {
         </View>
         <View style={[styles.hairline, { backgroundColor: c.separator }]} />
         <Text size={10.5} color={c.label3} style={styles.statusNote}>
-          启动完成、播放成功这类正常流程不记录。只留三类问题：软件（崩溃 / bug / 卡顿）、音源（播放失败 / 切换失败）、功能（下载、歌词、导入导出等失败）。闪退会在下次启动自动存到 Download/Synpair/logs
+          启动完成、播放成功这类正常流程不记录。每条日志都自动记录来源（播放 / 歌词 / 下载…）和调用位置（文件:行号），复制或导出后可直接定位到具体代码；cookie / token 等敏感信息会自动打码。闪退会在下次启动自动存到 Download/Synpair/logs
         </Text>
       </View>
 
@@ -358,37 +401,96 @@ export default memo(({ onBack }: { onBack: () => void }) => {
           )
         : null}
 
-      {/* 分类筛选：横向滑动，所有维度都能单独看 */}
-      <View style={styles.filterBar}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterScroll}
-          contentContainerStyle={styles.filters}
-        >
-          {FILTERS.map(item => {
-            const active = item.id === filter
-            const count = item.id === 'all' ? entries.length : counts[item.id]
-            return (
-              <TouchableOpacity
-                key={item.id}
-                activeOpacity={0.65}
-                style={[
-                  styles.filter,
-                  {
-                    backgroundColor: active ? c.accentSoft : 'transparent',
-                    borderColor: active ? c.accent : c.separator,
-                  },
-                ]}
-                onPress={() => { setFilter(item.id) }}
-              >
-                <Text size={11.5} color={active ? c.accentText : c.label2} style={active ? styles.filterActive : undefined}>
-                  {`${item.label}${count ? ` ${count}` : ''}`}
-                </Text>
+      {/* 筛选区标题 */}
+      <View style={styles.sectionHead}>
+        <Text size={12} color={c.label3} style={styles.sectionTitle}>筛选</Text>
+        {(sourceFilter !== 'all' || levelFilter !== 'all' || keyword.trim()) ? (
+          <TouchableOpacity onPress={() => { setSourceFilter('all'); setLevelFilter('all'); setKeyword('') }} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+            <Text size={11} color={c.accentText} style={styles.sectionReset}>重置</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {/* 关键字搜索 + 级别过滤 */}
+      <View style={[styles.searchWrap, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
+        <Icon name="search-2" size={14} color={c.label3} />
+        <TextInput
+          style={[styles.searchInput, { color: c.label }]}
+          value={keyword}
+          onChangeText={setKeyword}
+          placeholder="搜索日志内容、代码位置…"
+          placeholderTextColor={c.label3}
+          returnKeyType="search"
+        />
+        {keyword
+          ? (
+              <TouchableOpacity onPress={() => { setKeyword('') }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Icon name="close" size={13} color={c.label3} />
               </TouchableOpacity>
             )
-          })}
-        </ScrollView>
+          : null}
+      </View>
+
+      {/* 级别过滤：全部 / 错误 / 警告 / 信息（错误红、警告橙为语义色，信息跟随主题色） */}
+      <View style={styles.levelBar}>
+        {LEVEL_FILTERS.map(item => {
+          const active = item.id === levelFilter
+          const tint = item.tint ?? c.accentText
+          const bg = item.bg ?? c.accentSoft
+          return (
+            <TouchableOpacity
+              key={item.id}
+              activeOpacity={0.65}
+              style={[styles.levelChip, { borderColor: active ? tint : c.separator, backgroundColor: active ? bg : 'transparent' }]}
+              onPress={() => { setLevelFilter(item.id) }}
+            >
+              <Text size={11} color={active ? tint : c.label2} style={active ? styles.filterActive : undefined}>{item.label}</Text>
+            </TouchableOpacity>
+          )
+        })}
+      </View>
+
+      {/* 细分来源筛选：换行排列，按 14 类来源看 */}
+      <View style={styles.sourceBar}>
+        {SOURCE_FILTERS.map(item => {
+          const active = item.id === sourceFilter
+          return (
+            <TouchableOpacity
+              key={item.id}
+              activeOpacity={0.65}
+              style={[styles.filter, { backgroundColor: active ? c.accentSoft : 'transparent', borderColor: active ? c.accent : c.separator }]}
+              onPress={() => { setSourceFilter(item.id) }}
+            >
+              <Text size={11} color={active ? c.accentText : c.label2} style={active ? styles.filterActive : undefined}>{item.label}</Text>
+            </TouchableOpacity>
+          )
+        })}
+      </View>
+
+      {/* 分类筛选：换行排列，所有维度都能单独看 */}
+      <View style={styles.filterBar}>
+        {FILTERS.map(item => {
+          const active = item.id === filter
+          const count = item.id === 'all' ? entries.length : counts[item.id]
+          return (
+            <TouchableOpacity
+              key={item.id}
+              activeOpacity={0.65}
+              style={[
+                styles.filter,
+                {
+                  backgroundColor: active ? c.accentSoft : 'transparent',
+                  borderColor: active ? c.accent : c.separator,
+                },
+              ]}
+              onPress={() => { setFilter(item.id) }}
+            >
+              <Text size={11.5} color={active ? c.accentText : c.label2} style={active ? styles.filterActive : undefined}>
+                {`${item.label}${count ? ` ${count}` : ''}`}
+              </Text>
+            </TouchableOpacity>
+          )
+        })}
         {entries.length
           ? (
               <TouchableOpacity
@@ -575,20 +677,61 @@ const styles = createStyle({
     flex: 1,
     lineHeight: 17,
   },
-  filters: {
+  searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    marginTop: 8,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginTop: 16,
-    marginBottom: 10,
-    paddingRight: 4,
+    marginBottom: 4,
+  },
+  sectionTitle: {
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  sectionReset: {
+    fontWeight: '600',
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    padding: 0,
+  },
+  levelBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 10,
+  },
+  levelChip: {
+    height: 26,
+    paddingHorizontal: 11,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sourceBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 10,
   },
   filterBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-  },
-  filterScroll: {
-    flex: 1,
+    gap: 7,
+    marginTop: 10,
   },
   filter: {
     height: 28,
@@ -623,13 +766,28 @@ const styles = createStyle({
     borderRadius: 3,
     marginRight: 6,
   },
-  itemCat: {
+  catBadge: {
+    height: 20,
+    paddingHorizontal: 7,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 6,
+  },
+  catBadgeText: {
+    fontWeight: '700',
+  },
+  itemSource: {
     fontWeight: '600',
     marginRight: 8,
   },
   itemTime: {
     flex: 1,
     letterSpacing: 0.2,
+  },
+  itemLocation: {
+    fontFamily: MONO,
+    marginBottom: 6,
   },
   copyBtn: {
     height: 22,

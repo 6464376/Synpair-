@@ -10,21 +10,13 @@ export default {
   page: 0,
   allPage: 1,
   musicSearch(str, page, limit) {
-    // const searchRequest = eapiRequest('/api/cloudsearch/pc', {
-    //   s: str,
-    //   type: 1, // 1: 单曲, 10: 专辑, 100: 歌手, 1000: 歌单, 1002: 用户, 1004: MV, 1006: 歌词, 1009: 电台, 1014: 视频
-    //   limit,
-    //   total: page == 1,
-    //   offset: limit * (page - 1),
-    // })
-    const searchRequest = eapiRequest('/api/search/song/list/page', {
-      keyword: str,
-      needCorrect: '1',
-      channel: 'typing',
-      offset: limit * (page - 1),
-      scene: 'normal',
-      total: page == 1,
+    // 网易云搜索：cloudsearch（eapi 加密协议，结果更全、支持 fee/歌手/专辑等信息）
+    const searchRequest = eapiRequest('/api/cloudsearch/pc', {
+      s: str,
+      type: 1, // 1: 单曲, 10: 专辑, 100: 歌手, 1000: 歌单, 1002: 用户, 1004: MV, 1006: 歌词, 1009: 电台, 1014: 视频
       limit,
+      total: page == 1,
+      offset: limit * (page - 1),
     })
     return searchRequest.promise.then(({ body }) => body)
   },
@@ -39,8 +31,6 @@ export default {
     // console.log(rawList)
     if (!rawList) return []
     return rawList.map(item => {
-      item = item.baseInfo.simpleSongData
-
       const types = []
       const _types = {}
       let size
@@ -78,7 +68,10 @@ export default {
 
       return {
         singer: this.getSinger(item.ar),
+        artists: item.ar,
         name: item.name,
+        fee: item.fee, // 0免费 1VIP 4购买专辑 8非会员可免费播放低音质
+        alias: item.alia && item.alia.length ? item.alia[0] : '',
         albumName: item.al.name,
         albumId: item.al.id,
         source: 'wy',
@@ -98,12 +91,12 @@ export default {
     return this.musicSearch(str, page, limit).then(result => {
       // console.log(result)
       if (!result || result.code !== 200) return this.search(str, page, limit, retryNum)
-      let list = this.handleResult(result.data.resources || [])
+      let list = this.handleResult(result.result.songs || [])
       // console.log(list)
 
       if (list == null) return this.search(str, page, limit, retryNum)
 
-      this.total = result.data.totalCount || 0
+      this.total = result.result.songCount || list.length
       this.page = page
       this.allPage = Math.ceil(this.total / this.limit)
 

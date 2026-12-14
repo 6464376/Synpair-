@@ -52,7 +52,22 @@ react {
     // hermesCommand = "$rootDir/my-custom-hermesc/bin/hermesc"
     //
     //   The list of flags to pass to the Hermes compiler. By default is "-O", "-output-source-map"
-    // hermesFlags = ["-O", "-output-source-map"]
+    //   开启 -output-source-map：release 下 new Error().stack 才能解析出「文件:行号」，
+    //   否则日志里的调用位置定位失效（拿到的是压缩后的匿名帧）。
+    hermesFlags = ["-O", "-output-source-map"]
+}
+
+/**
+ * 修复「装成功了但界面版本号还是旧的」：
+ * 只改 package.json 的 version / versionCode 时，RN 的 createBundleReleaseJsAndAssets
+ * 不会被判定为过期，APK 里打进去的还是上一次的 JS bundle（其中 process.versions.app
+ * 来自 package.json 的 import），于是原生 versionName 已经是新版本、界面却显示旧版本号。
+ * 这里把 package.json 显式声明成 bundle 任务的输入，版本一变就重新打 bundle。
+ */
+tasks.configureEach { t ->
+    if (t.name.startsWith('createBundle') || t.name.endsWith('BundleReleaseJsAndAssets')) {
+        t.inputs.file(new File(projectDir, '../../package.json')).withPropertyName('appPackageJson')
+    }
 }
 
 /**

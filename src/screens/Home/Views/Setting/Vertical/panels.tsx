@@ -13,6 +13,7 @@ import NotificationButtons from '../settings/Player/NotificationButtons'
 import IsLyricWordByWord from '../settings/Player/IsLyricWordByWord'
 import IsSmoothWordLyric from '../settings/Player/IsSmoothWordLyric'
 import LrclibEnable from '../settings/Player/LrclibEnable'
+import LyricHighlightColor from '../settings/Player/LyricHighlightColor'
 import IsShowSpectrum, { IsShowAmbientGlow, IsWaveProgressBar, IsZoomActiveLrc } from '../settings/Player/IsShowSpectrum'
 // 播放界面与歌词
 import PlayBarStyle from '../settings/Basic/PlayBarStyle'
@@ -49,6 +50,7 @@ import IsShowHistorySearch from '../settings/Search/IsShowHistorySearch'
 import DataSyncPanel from '../settings/Sync/DataSyncPanel'
 import GitHubPanel from '../settings/Sync/GitHubPanel'
 import StoragePanel from '../settings/Storage/Panel'
+import DownloadPanel from '../settings/Download/Panel'
 import VersionPanel from '../settings/Version'
 // 其他
 import OtherPanel from '../settings/Other/Panel'
@@ -64,6 +66,7 @@ export type PanelId =
   | 'desktop_lyric'
   | 'splash'
   | 'list_search'
+  | 'download'
   | 'sync'
   | 'sync_github'
   | 'storage'
@@ -186,6 +189,14 @@ export const PANEL_GROUPS: PanelGroup[] = [
         color: '#5E9CD4',
       },
       {
+        id: 'download',
+        title: '下载设置',
+        desc: '并发数 · 文件命名',
+        intro: '批量下载时同时下载几首，以及下载到手机里的音频文件怎么命名。',
+        icon: 'download-2',
+        color: '#5E9CD4',
+      },
+      {
         id: 'sync',
         title: '数据同步',
         desc: '局域网服务端 · 连接码 · 历史地址',
@@ -277,6 +288,7 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
             <LrclibEnable />
             <IsLyricWordByWord />
             <IsSmoothWordLyric />
+            <LyricHighlightColor />
           </Section>
           <Section title="播放页动效">
             <IsShowSpectrum />
@@ -369,6 +381,12 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
       return <DataSyncPanel />
     case 'sync_github':
       return <GitHubPanel />
+    case 'download':
+      return (
+        <Section title="下载">
+          <DownloadPanel />
+        </Section>
+      )
     case 'storage':
       return <StoragePanel />
     case 'other':

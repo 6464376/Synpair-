@@ -248,6 +248,21 @@ declare global {
       'player.autoQualityByDevice': boolean
 
       /**
+       * 播放失败时是否自动切换音源脚本
+       */
+      'player.enableAutoToggleSource': boolean
+
+      /**
+       * 自动切换音源脚本的最大重试次数
+       */
+      'player.toggleSourceMaxRetry': number
+
+      /**
+       * 播放失败时的处理策略队列（按顺序执行）
+       */
+      'player.failureStrategy': string[]
+
+      /**
        * 播放器封面展示样式：vinyl(唱片机) | cover(大封面) | dual(沉浸) | circle(圆盘头像) | glass(毛玻璃卡片)
        */
       'player.playStyle': 'vinyl' | 'cover' | 'dual' | 'circle' | 'glass'
@@ -401,6 +416,22 @@ declare global {
        * 播放页封面下方的歌词预览：垂直偏移量（-60 ~ 60，正数下移、负数上移）
        */
       'playDetail.vertical.style.lyricPreviewOffset': number
+
+      /**
+       * 播放页歌词高亮颜色（空 = 跟随主题强调色；#RRGGBB = 自定义）
+       */
+      'playDetail.lyricHighlightColor': string
+
+      /**
+       * 播放详情页背景模式：none(无背景) | blur(封面模糊铺满) | original(封面原画铺满)
+       * 播放器页与歌词页各自独立控制。
+       */
+      'playDetail.playerBackgroundMode': 'none' | 'blur' | 'original'
+
+      /**
+       * 歌词页背景模式（独立于播放器页）
+       */
+      'playDetail.lyricBackgroundMode': 'none' | 'blur' | 'original'
 
       /**
        * 横屏歌词字体大小
@@ -559,6 +590,16 @@ declare global {
        * 文件命名方式
        */
       'download.fileName': '歌名 - 歌手' | '歌手 - 歌名' | '歌名'
+
+      /**
+       * 下载保存目录（空 = 默认音乐目录）
+       */
+      'download.path': string
+
+      /**
+       * 同时下载的歌曲数（1 ~ 5），批量下载时生效
+       */
+      'download.concurrentCount': number
 
       /**
        * 是否启用同步

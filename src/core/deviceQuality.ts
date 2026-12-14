@@ -23,7 +23,7 @@ export const pickMaxQualityByDevice = (info: DeviceAudioCapabilities): LX.Qualit
   return '128k'
 }
 
-const QUALITY_RANK: LX.Quality[] = ['128k', '192k', '320k', 'flac', 'flac24bit', 'wav', 'ape']
+export const QUALITY_RANK: LX.Quality[] = ['128k', '192k', '320k', 'flac', 'flac24bit', 'wav', 'ape']
 
 /** 取设备能力与音源支持档位中，双方都支持的最高档 */
 const intersectQuality = (deviceQuality: LX.Quality, sourceQualities?: LX.Quality[]): LX.Quality => {

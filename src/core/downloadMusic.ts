@@ -82,10 +82,44 @@ export interface DownloadOptions {
 
 export type DownloadProgressHandler = (progress: DownloadProgress) => void
 
-let downloading = false
+interface QueueItem {
+  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
+  options: DownloadOptions
+  onProgress?: DownloadProgressHandler
+  resolve: (result: DownloadResult) => void
+  reject: (err: any) => void
+}
 
-/** 是否正在下载（避免重复点击产生多个任务） */
-export const isDownloading = () => downloading
+let activeCount = 0
+const queue: QueueItem[] = []
+
+const getMaxConcurrent = () => {
+  const n = parseInt(String(settingState.setting['download.concurrentCount'] ?? 3), 10)
+  return Math.min(Math.max(1, isNaN(n) ? 3 : n), 5)
+}
+
+/** 是否有下载任务在跑或排队（用于界面判断是否忙碌） */
+export const isDownloading = () => activeCount > 0 || queue.length > 0
+
+const processQueue = () => {
+  while (activeCount < getMaxConcurrent() && queue.length > 0) {
+    const item = queue.shift()!
+    activeCount++
+    void runQueuedDownload(item).finally(() => {
+      activeCount--
+      processQueue()
+    })
+  }
+}
+
+const runQueuedDownload = async(item: QueueItem) => {
+  try {
+    const result = await doDownload(item.musicInfo, item.options, item.onProgress)
+    item.resolve(result)
+  } catch (err) {
+    item.reject(err)
+  }
+}
 
 export const DOWNLOAD_DIR = `${externalStorageDirectoryPath}/Download/Synpair/music`
 
@@ -93,12 +127,11 @@ export const DOWNLOAD_DIR = `${externalStorageDirectoryPath}/Download/Synpair/mu
  * @param musicInfo 当前播放的歌曲（本地歌曲不支持）
  * @param onProgress 下载进度回调，用于应用内展示
  */
-export const downloadMusic = async(
+const doDownload = async(
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   options: DownloadOptions = {},
   onProgress?: DownloadProgressHandler,
 ): Promise<DownloadResult> => {
-  if (downloading) throw new Error('已有下载任务正在进行')
   const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
   if (info.source === 'local') throw new Error('本地歌曲无需下载')
   const { quality: optQuality, withCover = true, withLyric = false } = options
@@ -109,7 +142,6 @@ export const downloadMusic = async(
   const granted = await checkStoragePermissions() || await requestStoragePermission()
   if (!granted) throw new Error('没有存储权限')
 
-  downloading = true
   const quality = String(optQuality ?? settingState.setting['player.playQuality'] ?? '128k')
   const source = String(info.source ?? '')
   const name = String(info.name ?? '')
@@ -237,7 +269,31 @@ export const downloadMusic = async(
     log.featureError(`下载失败：${name} ${err?.message ?? err}`)
     emit({ phase: 'error', percent: 0, bytesWritten: 0, totalBytes: 0, message: err?.message ?? '下载失败' })
     throw err
-  } finally {
-    downloading = false
   }
+}
+
+/**
+ * 下载一首歌：进入并发队列，最多同时下载 download.concurrentCount 首，
+ * 其余排队等待。Promise 在该首歌完成 / 失败时结算。
+ */
+export const downloadMusic = (
+  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
+  options: DownloadOptions = {},
+  onProgress?: DownloadProgressHandler,
+): Promise<DownloadResult> => {
+  return new Promise<DownloadResult>((resolve, reject) => {
+    queue.push({ musicInfo, options, onProgress, resolve, reject })
+    processQueue()
+  })
+}
+
+/**
+ * 批量下载：把多首歌依次放进同一并发队列，全部结算后返回结果数组。
+ */
+export const batchDownload = (
+  musicInfos: Array<LX.Music.MusicInfo | LX.Download.ListItem>,
+  options: DownloadOptions = {},
+  onProgress?: DownloadProgressHandler,
+): Promise<PromiseSettledResult<DownloadResult>[]> => {
+  return Promise.allSettled(musicInfos.map(m => downloadMusic(m, options, onProgress)))
 }

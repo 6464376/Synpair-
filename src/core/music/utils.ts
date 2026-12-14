@@ -217,6 +217,24 @@ export const getOnlineOtherSourcePicByLocal = async(musicInfo: LX.Music.MusicInf
   })
 }
 
+/**
+ * 取某音源当前应优先播放的音质档位。
+ * synpair 目前只有全局「player.playQuality」设置，无分音源 / 下载独立档位，
+ * 这里保留 source / kind 参数以兼容播放失败策略的调用。
+ */
+export const getPreferredQuality = (_source: LX.OnlineSource, _kind: 'play' | 'download' = 'play'): LX.Quality => {
+  return settingState.setting['player.playQuality']
+}
+
+/**
+ * 是否网易云云盘歌曲（云盘曲目只有一个有效音源，不应参与换源）
+ */
+export const isWyCloudMusic = (musicInfo: LX.Music.MusicInfo): boolean => {
+  if (musicInfo?.source !== 'wy') return false
+  const meta = musicInfo.meta as any
+  return Boolean(meta?.cloudSongId || meta?.isCloudMusic)
+}
+
 export const TRY_QUALITYS_LIST = ['flac24bit', 'flac', '320k'] as const
 type TryQualityType = typeof TRY_QUALITYS_LIST[number]
 export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.MusicInfoOnline): LX.Quality => {

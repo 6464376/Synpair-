@@ -23,6 +23,7 @@ import DownloadSheet, { type DownloadSheetType } from '@/components/DownloadShee
 import TimeoutExitEditModal, { type TimeoutExitEditModalType, useTimeInfo } from '@/components/TimeoutExitEditModal'
 import playerState from '@/store/player/state'
 import Lyric from '@/screens/PlayDetail/Vertical/Lyric'
+import CoverBackground from '@/screens/PlayDetail/components/CoverBackground'
 import { useAppleColors, AM_FONT, AM_RADIUS, type AppleColors } from '../tokens'
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -124,6 +125,8 @@ export default ({ componentId }: { componentId: string }) => {
 
   const coverSize = Math.max(160, Math.min(winWidth * 0.74, winHeight * 0.38, 340))
 
+  const bgMode = useSettingValue('playDetail.playerBackgroundMode') ?? 'none'
+
   const [page, setPage] = useState(0)
   const pagerRef = useRef<PagerView>(null)
 
@@ -216,6 +219,7 @@ export default ({ componentId }: { componentId: string }) => {
 
   return (
     <View style={[styles.container, { backgroundColor: c.background }]}>
+      <CoverBackground mode={bgMode} />
       {/* 顶栏：返回 + 歌词切换 */}
       <View style={[styles.topBar, { paddingTop: statusBarHeight + 8 }]}>
         <TouchableOpacity onPress={back} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="返回">
@@ -227,7 +231,7 @@ export default ({ componentId }: { componentId: string }) => {
         </TouchableOpacity>
       </View>
 
-      <PagerView ref={pagerRef} style={styles.pager} onPageSelected={onPageSelected}>
+      <PagerView ref={pagerRef} style={styles.pager} onPageSelected={onPageSelected} initialPage={0}>
         {/* 封面页 */}
         <View collapsable={false}>
           <View style={styles.hero}>

@@ -43,14 +43,12 @@ const speedFromSetting = (raw: unknown) => {
 const SPLASH_BG = '#EEF3FC'
 
 /**
- * slogan 打字机效果 —— 每个字一个独立的原生驱动 spring「盖章」动画：
- * scale 从 0 弹到 1（带过冲）同时 opacity 0→1，用 Animated.stagger 逐字错峰，
- * 形成「一个字一个字蹦出来」的打印机节奏；末尾跟一个原生驱动闪烁的光标「|」。
+ * slogan 打字机效果 —— 与「设置 → 开屏文案」里的预览完全一致：
+ * 整段文字从空串开始，按固定间隔逐字追加（setText(target.slice(0, cursor))），
+ * 末尾跟一个闪烁的光标「|」，打完停留后收尾。
  *
- * 为什么用原生驱动而不是 setInterval/setText：
- * - 开屏阶段 JS 线程正在跑大量初始化（加载模块、建 store、渲染首页），
- *   setInterval 回调会被推迟，导致打字「一顿一顿」；
- * - 原生驱动下每个字都是独立的 spring，逐帧在 UI 线程算完，节奏绝对均匀、丝滑。
+ * 之前用的是「每个字一个 Animated.Text + spring 盖章」的做法，字是「蹦」出来的，
+ * 和预览的匀速打字机不一致；这里改回预览同款逻辑，保证开屏所见即预览所得。
  */
 const Slogan = memo(({ slogan, startDelay, interval }: {
   slogan: string
@@ -58,12 +56,13 @@ const Slogan = memo(({ slogan, startDelay, interval }: {
   interval: number
 }) => {
   const chars = useMemo(() => Array.from(slogan), [slogan])
+  const [count, setCount] = useState(0)
   const caretOpacity = useRef(new Animated.Value(1)).current
-  // 每个字一个「盖章」进度（0=未出现，1=落定）；slogan 固定，仅初始化一次
-  const [charProgress] = useState(() => chars.map(() => new Animated.Value(0)))
 
   useEffect(() => {
     if (!chars.length) return
+    setCount(0)
+
     // 光标闪烁：原生驱动循环，打字期间持续闪，打完收起
     const blink = Animated.loop(Animated.sequence([
       Animated.timing(caretOpacity, { toValue: 0.12, duration: 420, useNativeDriver: true }),
@@ -71,46 +70,36 @@ const Slogan = memo(({ slogan, startDelay, interval }: {
     ]))
     blink.start()
 
-    // 重跑前复位（speed 变化等场景）
-    charProgress.forEach(v => v.setValue(0))
+    let cursor = 0
+    let timer: ReturnType<typeof setInterval> | null = null
+    const delay = setTimeout(() => {
+      timer = setInterval(() => {
+        cursor++
+        setCount(cursor)
+        if (cursor >= chars.length) {
+          if (timer) clearInterval(timer)
+          timer = null
+          blink.stop()
+          Animated.timing(caretOpacity, { toValue: 0, duration: 180, useNativeDriver: true }).start()
+        }
+      }, interval)
+    }, startDelay)
 
-    // 逐字「盖章」：每个字 spring 从 0 弹到 1（带过冲），stagger 按 interval 错峰
-    const typing = Animated.stagger(
-      interval,
-      chars.map((_, i) => Animated.spring(charProgress[i], {
-        toValue: 1,
-        speed: 18,
-        bounciness: 8,
-        useNativeDriver: true,
-      })),
-    )
-    const anim = Animated.sequence([
-      Animated.delay(startDelay),
-      typing,
-    ])
-    anim.start(({ finished }) => {
-      if (finished) {
-        blink.stop()
-        Animated.timing(caretOpacity, { toValue: 0, duration: 180, useNativeDriver: true }).start()
-      }
-    })
-    return () => { anim.stop(); blink.stop() }
-  }, [chars, charProgress, caretOpacity, startDelay, interval])
+    return () => {
+      clearTimeout(delay)
+      if (timer) clearInterval(timer)
+      blink.stop()
+    }
+  }, [chars, caretOpacity, startDelay, interval])
+
+  const visible = chars.slice(0, count).join('')
 
   return (
     <View style={styles.sloganWrap} pointerEvents="none">
-      {chars.map((char, i) => {
-        const p = charProgress[i]
-        const opacity = p.interpolate({
-          inputRange: [0, 0.35, 1],
-          outputRange: [0, 1, 1],
-          extrapolate: 'clamp',
-        })
-        return (
-          <Animated.Text key={i} style={[styles.sloganChar, { opacity, transform: [{ scale: p }] }]}>{char}</Animated.Text>
-        )
-      })}
-      <Animated.Text style={[styles.sloganChar, styles.sloganCaret, { opacity: caretOpacity }]}>|</Animated.Text>
+      <Text style={styles.sloganText}>
+        {visible}
+        <Animated.Text style={[styles.sloganCaret, { opacity: caretOpacity }]}>|</Animated.Text>
+      </Text>
     </View>
   )
 })
@@ -309,7 +298,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: 42,
   },
-  sloganChar: {
+  sloganText: {
     fontSize: 13,
     lineHeight: 22,
     color: 'rgba(90, 70, 110, 0.88)',
@@ -317,6 +306,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
     includeFontPadding: false,
+    textAlign: 'center',
   },
   sloganCaret: {
     fontSize: 13,

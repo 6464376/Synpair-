@@ -48,6 +48,7 @@ export interface ListProps {
   ListHeaderComponent?: FlatListType['ListEmptyComponent']
   checkHomePagerIdle: boolean
   rowType?: RowInfoType
+  initList?: LX.Music.MusicInfoOnline[]
 }
 export interface ListType {
   setList: (list: LX.Music.MusicInfoOnline[], isAppend: boolean, showSource: boolean) => void
@@ -72,11 +73,13 @@ const List = forwardRef<ListType, ListProps>(({
   ListHeaderComponent,
   checkHomePagerIdle,
   rowType,
+  initList,
 }, ref) => {
   // const t = useI18n()
   const theme = useTheme()
   const flatListRef = useRef<FlatList>(null)
-  const [currentList, setList] = useState<LX.Music.MusicInfoOnline[]>([])
+  // 用传入的首屏列表作为初始状态，避免歌单详情页第一帧空列表闪屏
+  const [currentList, setList] = useState<LX.Music.MusicInfoOnline[]>(initList ?? [])
   const [showSource, setShowSource] = useState(false)
   const isMultiSelectModeRef = useRef(false)
   const selectModeRef = useRef<SelectMode>('single')

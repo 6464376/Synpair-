@@ -12,6 +12,10 @@ export interface InitState {
      * 是否属于 “稍后播放”
      */
     isTempPlay: boolean
+    /**
+     * 当前实际播放的音源（换源成功后记录）
+     */
+    actualSource: string | null
   }
   playInfo: LX.Player.PlayInfo
   musicInfo: LX.Player.MusicInfo
@@ -36,6 +40,7 @@ export interface InitState {
   }
 
   lastLyric: string | undefined
+  playQuality: LX.Quality
 }
 
 const state: InitState = {
@@ -48,6 +53,7 @@ const state: InitState = {
     listId: null,
     musicInfo: null,
     isTempPlay: false,
+    actualSource: null,
   },
   musicInfo: {
     id: null,
@@ -81,6 +87,7 @@ const state: InitState = {
   },
 
   lastLyric: undefined,
+  playQuality: '128k',
 }
 
 

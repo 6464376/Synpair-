@@ -13,6 +13,7 @@ import com.synpair.music.cache.CachePackage;
 import com.synpair.music.capture.CapturePackage;
 import com.synpair.music.crypto.CryptoPackage;
 import com.synpair.music.lyric.LyricPackage;
+import com.synpair.music.qmc.QmcPackage;
 import com.synpair.music.userApi.UserApiPackage;
 import com.synpair.music.utils.UtilsPackage;
 
@@ -37,6 +38,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new CryptoPackage());
           packages.add(new UserApiPackage());
           packages.add(new CapturePackage());
+          packages.add(new QmcPackage());
           return packages;
         }
 

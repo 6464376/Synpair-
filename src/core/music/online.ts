@@ -14,6 +14,13 @@ import {
   handleGetOnlinePicUrl,
   getCachedLyricInfo,
 } from './utils'
+import {
+  isQmcRef,
+  isQmcRelayUrl,
+  isEncryptedAudio,
+  toQmcRefIfNeeded,
+  resolvePlayableUrl,
+} from '@/core/qmc'
 
 /* export const setMusicUrl = ({ musicInfo, type, url }: {
   musicInfo: LX.Music.MusicInfo
@@ -39,6 +46,22 @@ export const setPic = (datas: {
  */
 
 
+/**
+ * 把取到的音频地址转成可播放地址：
+ * - 若是 qmc:// 引用或本地解密中继流，直接解析成中继播放地址；
+ * - 若是 mflac/mgg 等加密直链（ekey 内嵌在 URL 里），先构造成 qmc 引用再解析。
+ * 拿不到 ekey / 非加密地址时原样返回，播放失败再由既有策略降级换源。
+ */
+const resolveQmcUrl = async(url: string): Promise<string> => {
+  if (!url) return url
+  let ref = url
+  if (!isQmcRef(ref) && isEncryptedAudio(ref)) {
+    ref = toQmcRefIfNeeded({ url: ref })
+  }
+  if (!isQmcRef(ref) && !isQmcRelayUrl(ref)) return url
+  return resolvePlayableUrl(ref)
+}
+
 export const getMusicUrl = async({ musicInfo, quality, isRefresh, allowToggleSource = true, onToggleSource = () => {} }: {
   musicInfo: LX.Music.MusicInfoOnline
   quality?: LX.Quality
@@ -54,12 +77,12 @@ export const getMusicUrl = async({ musicInfo, quality, isRefresh, allowToggleSou
   // }
   const targetQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
-  if (cachedUrl && !isRefresh) return cachedUrl
+  if (cachedUrl && !isRefresh) return resolveQmcUrl(cachedUrl)
 
-  return handleGetOnlineMusicUrl({ musicInfo, quality, onToggleSource, isRefresh, allowToggleSource }).then(({ url, quality: targetQuality, musicInfo: targetMusicInfo, isFromCache }) => {
+  return handleGetOnlineMusicUrl({ musicInfo, quality, onToggleSource, isRefresh, allowToggleSource }).then(async({ url, quality: targetQuality, musicInfo: targetMusicInfo, isFromCache }) => {
     if (targetMusicInfo.id != musicInfo.id && !isFromCache) void saveMusicUrl(targetMusicInfo, targetQuality, url)
     void saveMusicUrl(musicInfo, targetQuality, url)
-    return url
+    return resolveQmcUrl(url)
   })
 }
 

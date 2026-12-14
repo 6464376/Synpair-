@@ -64,6 +64,10 @@ export class StateEvent extends Event {
     this.emit('playStateChanged', state)
   }
 
+  playQualityChanged(quality: PlayerState['playQuality']) {
+    this.emit('playQualityChanged', quality)
+  }
+
   playProgressChanged(progress: PlayerState['progress']) {
     this.emit('playProgressChanged', progress)
   }

@@ -16,7 +16,7 @@ import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { parseLxLyric, findWordLine, type LyricWordLine } from '@/core/lyricWord'
 import { setSpText } from '@/utils/pixelRatio'
-import { APPLE_RED } from '@/theme/parallaxColors'
+import { APPLE_RED, isValidHexColor } from '@/theme/parallaxColors'
 
 /** 苹果全屏歌词：模糊封面底 + 暗色遮罩 + 白色卡拉OK歌词（两界面共用） */
 const INACTIVE = 'rgba(255, 255, 255, 0.55)'
@@ -42,6 +42,8 @@ interface LineViewProps {
 }
 
 const LyricLineView = memo(({ item, active, wordLine, size, lineHeight, zoomEnabled }: LineViewProps) => {
+  const customColor = useSettingValue('playDetail.lyricHighlightColor')
+  const highlight = isValidHexColor(customColor) ? customColor : APPLE_RED
   const zoom = useRef(new Animated.Value(active ? 1.08 : 1)).current
   useEffect(() => {
     Animated.timing(zoom, {
@@ -61,7 +63,7 @@ const LyricLineView = memo(({ item, active, wordLine, size, lineHeight, zoomEnab
               size={size}
               lineHeight={lineHeight}
               textAlign="center"
-              activeColor={APPLE_RED}
+              activeColor={highlight}
               inactiveColor={UNSUNG}
             />
           )

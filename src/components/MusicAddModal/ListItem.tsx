@@ -1,18 +1,16 @@
-import { View } from 'react-native'
-import Button from '@/components/common/Button'
+import { TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
-import { BorderWidths } from '@/theme'
+import { Icon } from '@/components/common/Icon'
+import { useParallaxColors } from '@/theme/parallaxColors'
 import { createStyle, toast } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
 import { useMusicExistsList } from '@/store/list/hook'
 
-export default ({ listInfo, onPress, musicInfo, width }: {
+export default ({ listInfo, onPress, musicInfo }: {
   listInfo: LX.List.MyListInfo
   onPress: (listInfo: LX.List.MyListInfo) => void
   musicInfo: LX.Music.MusicInfo
-  width: number
 }) => {
-  const theme = useTheme()
+  const c = useParallaxColors()
   const isExists = useMusicExistsList(listInfo, musicInfo)
 
   const handlePress = () => {
@@ -24,33 +22,42 @@ export default ({ listInfo, onPress, musicInfo, width }: {
   }
 
   return (
-    <View style={{ ...styles.listItem, width }}>
-      <Button
-        style={{ ...styles.button, backgroundColor: theme['c-button-background'], borderColor: theme['c-primary-light-400-alpha-300'], opacity: isExists ? 0.4 : 1 }}
-        onPress={handlePress}
-      >
-        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>{listInfo.name}</Text>
-      </Button>
-    </View>
+    <TouchableOpacity
+      style={[styles.row, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft, opacity: isExists ? 0.5 : 1 }]}
+      activeOpacity={0.6}
+      onPress={handlePress}
+    >
+      <View style={[styles.iconWrap, { backgroundColor: c.accentSoft }]}>
+        <Icon name="list-order" size={14} color={c.accentText} />
+      </View>
+      <Text numberOfLines={1} size={13.5} color={c.label} style={styles.name}>{listInfo.name}</Text>
+      {isExists ? <Text size={11} color={c.label3} style={styles.exists}>已在歌单</Text> : null}
+    </TouchableOpacity>
   )
 }
 
-export const styles = createStyle({
-  listItem: {
-    // width: '50%',
-    paddingRight: 13,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
+const styles = createStyle({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 48,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
   },
-  button: {
-    height: 36,
-    paddingLeft: 10,
-    paddingRight: 10,
-    marginRight: 10,
-    marginBottom: 10,
-    borderRadius: 4,
-    width: '100%',
+  iconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: BorderWidths.normal1,
+  },
+  name: {
+    flex: 1,
+    fontWeight: '600',
+  },
+  exists: {
+    marginRight: 2,
   },
 })

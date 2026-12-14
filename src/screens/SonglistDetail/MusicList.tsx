@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
-import { clearListDetail, getListDetail, setListDetail, setListDetailInfo } from '@/core/songlist'
+import { clearListDetail, getListDetail, getListDetailCache, setListDetail, setListDetailInfo } from '@/core/songlist'
 import songlistState from '@/store/songlist/state'
 import { handlePlay } from './listAction'
 import Header, { type HeaderType } from './Header'
@@ -20,23 +20,41 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
   const isUnmountedRef = useRef(false)
   const info = useListInfo()
 
+  // 首屏同步读取第 1 页缓存，直接作为列表初始数据渲染，
+  // 让第一帧就带内容，彻底消除「点进歌单先闪一下空白」的问题
+  const initList = useMemo(() => {
+    const listDetailInfo = songlistState.listDetailInfo
+    if (listDetailInfo.id == info.id && listDetailInfo.source == info.source && listDetailInfo.list.length) {
+      return listDetailInfo.list
+    }
+    return getListDetailCache(info.id, info.source)?.list ?? []
+  }, [info.id, info.source])
+
   useImperativeHandle(ref, () => ({
     async loadList(source, id) {
-      clearListDetail()
       const listDetailInfo = songlistState.listDetailInfo
-      listRef.current?.setList([])
-      if (listDetailInfo.id == id && listDetailInfo.source == source && listDetailInfo.list.length) {
+      const hasCurrentCache = listDetailInfo.id == id && listDetailInfo.source == source && listDetailInfo.list.length
+
+      // 进页先同步查「内存里的第 1 页缓存」：命中就直接渲染，绝不清空列表，
+      // 从根上消除「点进歌单先闪一下空白再冒出内容」的问题。
+      const syncCache = hasCurrentCache ? null : getListDetailCache(id, source)
+      if (hasCurrentCache || syncCache) {
+        const list = hasCurrentCache ? listDetailInfo.list : (syncCache!.list ?? [])
+        const cacheInfo = hasCurrentCache ? listDetailInfo.info : (syncCache!.info ?? {})
         requestAnimationFrame(() => {
-          listRef.current?.setList(listDetailInfo.list)
+          listRef.current?.setList(list)
+          listRef.current?.setStatus('idle')
           headerRef.current?.setInfo({
-            name: (info.name || listDetailInfo.info.name) ?? '',
+            name: (info.name || cacheInfo.name) ?? '',
             // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-            desc: listDetailInfo.info.desc || info.desc || '',
-            playCount: (info.play_count ?? listDetailInfo.info.play_count) ?? '',
-            imgUrl: info.img ?? listDetailInfo.info.img,
+            desc: cacheInfo.desc || info.desc || '',
+            playCount: (info.play_count ?? cacheInfo.play_count) ?? '',
+            imgUrl: info.img ?? cacheInfo.img,
           })
         })
       } else {
+        clearListDetail()
+        listRef.current?.setList([])
         listRef.current?.setStatus('loading')
         const page = 1
         setListDetailInfo(info.source, info.id)
@@ -118,6 +136,7 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
     onRefresh={handleRefresh}
     onLoadMore={handleLoadMore}
     ListHeaderComponent={header}
+    initList={initList}
     // progressViewOffset={}
    />
 })

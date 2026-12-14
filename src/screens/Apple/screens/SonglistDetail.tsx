@@ -6,13 +6,13 @@ import { Icon } from '@/components/common/Icon'
 import Image from '@/components/common/Image'
 import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
-import { getListDetail } from '@/core/songlist'
+import { getListDetail, getListDetailCache } from '@/core/songlist'
 import { type ListInfoItem } from '@/store/songlist/state'
 import { handlePlay, handleCollect } from '@/screens/SonglistDetail/listAction'
 import { pop } from '@/navigation'
 import commonState from '@/store/common/state'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { useAppleColors, AM_FONT, AM_SPACE, AM_RADIUS } from '../tokens'
+import { useAppleColors, AM_FONT, AM_SPACE } from '../tokens'
 import SongRow from '../components/SongRow'
 
 type Song = LX.Music.MusicInfoOnline
@@ -22,7 +22,8 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
   const c = useAppleColors()
   const statusBarHeight = useStatusbarHeight()
 
-  const [songs, setSongs] = useState<Song[]>([])
+  // 首屏同步读第 1 页缓存作为初始列表，避免每次进页先闪空列表
+  const [songs, setSongs] = useState<Song[]>(() => getListDetailCache(info.id, info.source)?.list ?? [])
   const [page, setPage] = useState(1)
   const [maxPage, setMaxPage] = useState(1)
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle')
@@ -34,22 +35,24 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const load = useCallback((p: number, refresh = false) => {
+  const load = useCallback(async(p: number, refresh = false) => {
     const req = ++reqRef.current
     setStatus('loading')
-    return getListDetail(info.id, info.source, p, refresh).then(res => {
+    try {
+      const res = await getListDetail(info.id, info.source, p, refresh)
       if (req !== reqRef.current) return
       setSongs(prev => (p === 1 ? res.list : [...prev, ...res.list]))
       setPage(p)
       setMaxPage(res.maxPage)
       setStatus('idle')
-    }).catch(() => {
+    } catch {
       if (req === reqRef.current) setStatus('error')
-    })
+    }
   }, [info.id, info.source])
 
   useEffect(() => {
-    void load(1, true)
+    // 命中缓存则直接复用，不强制刷新，避免每次进页都闪一次加载
+    void load(1, false)
   }, [load])
 
   const playSong = useCallback((index: number) => {
@@ -62,7 +65,7 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
 
   const collect = useCallback(() => {
     setCollecting(true)
-    void handleCollect(info.id, info.source, info.name).finally(() => setCollecting(false))
+    void handleCollect(info.id, info.source, info.name).finally(() => { setCollecting(false) })
   }, [info.id, info.source, info.name])
 
   const back = useCallback(() => {

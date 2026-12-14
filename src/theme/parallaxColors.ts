@@ -62,6 +62,10 @@ export const BRAND_ACCENT_DARK = '#8FAFFF'
 /** Apple Music 品牌红 */
 export const APPLE_RED = '#FA2D48'
 
+/** 判断是否合法的 #RRGGBB 颜色（歌词高亮等自定义取色用） */
+export const isValidHexColor = (v: unknown): v is string =>
+  typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
+
 export const ALight: ParallaxColors = {
   red: '#FA233B',
   redPressed: '#D91E33',

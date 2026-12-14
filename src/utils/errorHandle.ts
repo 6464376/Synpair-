@@ -1,5 +1,5 @@
 import { setJSExceptionHandler, setNativeExceptionHandler } from 'react-native-exception-handler'
-import { log } from '@/utils/log'
+import { log, logFromConsole } from '@/utils/log'
 import { toast } from './tools'
 
 /**
@@ -23,25 +23,31 @@ const errorHandler = (e: Error, isFatal: boolean) => {
   else log.crash(detail)
 }
 
-/** 把 console.error / console.warn 重定向到日志，让散落各处的错误也能被记录 */
+/** 把 console.error / console.warn / console.log 重定向到日志，让散落各处的错误也能被记录 */
 const installConsoleRedirect = () => {
   const originalError = console.error.bind(console)
   const originalWarn = console.warn.bind(console)
+  const originalLog = console.log.bind(console)
 
   console.error = (...args: any[]) => {
     try {
-      const msg = args.map(a => (a instanceof Error ? `${a.name}: ${a.message}\n${a.stack ?? ''}` : typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')
-      if (msg && !msg.startsWith('%c')) log.error(msg)
+      logFromConsole('error', args)
     } catch {}
-    originalError(...args)
+    Reflect.apply(originalError, console, args)
   }
 
   console.warn = (...args: any[]) => {
     try {
-      const msg = args.map(a => (a instanceof Error ? `${a.name}: ${a.message}` : typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')
-      if (msg && !msg.startsWith('%c')) log.warn(msg)
+      logFromConsole('warn', args)
     } catch {}
-    originalWarn(...args)
+    Reflect.apply(originalWarn, console, args)
+  }
+
+  console.log = (...args: any[]) => {
+    try {
+      logFromConsole('info', args)
+    } catch {}
+    Reflect.apply(originalLog, console, args)
   }
 }
 

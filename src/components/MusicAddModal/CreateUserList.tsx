@@ -5,6 +5,7 @@ import { confirmDialog, createStyle } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { createUserList } from '@/core/list'
 import listState from '@/store/list/state'
+import { useParallaxColors } from '@/theme/parallaxColors'
 
 export default ({ isEdit, onHide }: {
   isEdit: boolean
@@ -13,6 +14,7 @@ export default ({ isEdit, onHide }: {
   const [text, setText] = useState('')
   const inputRef = useRef<InputType>(null)
   const t = useI18n()
+  const c = useParallaxColors()
 
   useEffect(() => {
     if (isEdit) {
@@ -34,7 +36,7 @@ export default ({ isEdit, onHide }: {
 
   return isEdit
     ? (
-      <View style={styles.imputContainer}>
+      <View style={[styles.inputRow, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
         <Input
           placeholder={t('list_create_input_placeholder')}
           value={text}
@@ -50,20 +52,15 @@ export default ({ isEdit, onHide }: {
 }
 
 const styles = createStyle({
-  imputContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: '100%',
-    height: '100%',
-    paddingBottom: 10,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
+  inputRow: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
   },
   input: {
-    flex: 1,
     fontSize: 14,
-    borderRadius: 4,
-    textAlign: 'center',
-    height: '100%',
+    padding: 0,
   },
 })

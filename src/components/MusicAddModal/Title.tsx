@@ -1,25 +1,38 @@
+import { View } from 'react-native'
 import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
+import { useParallaxColors } from '@/theme/parallaxColors'
 import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
-import { useI18n } from '@/lang'
 
-export default ({ musicInfo, isMove }: {
-  musicInfo: LX.Music.MusicInfo
-  isMove: boolean
-}) => {
-  const theme = useTheme()
-  const t = useI18n()
+/**
+ * 「添加/移动到歌单」弹窗里的歌曲副标题：一行图标 + 歌名 + 歌手，
+ * 让用户确认正在操作的到底是哪首歌。
+ */
+export default ({ musicInfo }: { musicInfo: LX.Music.MusicInfo }) => {
+  const c = useParallaxColors()
   return (
-    <Text style={styles.title}>
-      {t(isMove ? 'list_add_title_first_move' : 'list_add_title_first_add')} <Text color={theme['c-primary-font']}>{musicInfo.name}</Text> {t('list_add_title_last')}
-    </Text>
+    <View style={styles.row}>
+      <Icon name="add-music" size={14} color={c.accentText} />
+      <Text numberOfLines={1} size={12.5} color={c.label2} style={styles.name}>{musicInfo.name}</Text>
+      {musicInfo.singer ? <Text numberOfLines={1} size={11} color={c.label3} style={styles.singer}>{musicInfo.singer}</Text> : null}
+    </View>
   )
 }
 
 const styles = createStyle({
-  title: {
-    textAlign: 'center',
-    paddingTop: 15,
-    paddingBottom: 15,
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+    paddingTop: 2,
+    paddingBottom: 12,
+  },
+  name: {
+    flexShrink: 1,
+    fontWeight: '600',
+  },
+  singer: {
+    flexShrink: 1,
   },
 })

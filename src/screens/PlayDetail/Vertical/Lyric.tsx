@@ -4,11 +4,10 @@ import { View, FlatList, Text, Animated, type FlatListProps, type LayoutChangeEv
 import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 // import { useComponentIds } from '@/store/common/hook'
-import { useTheme } from '@/store/theme/hook'
+import { useTheme, useTextShadow } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayerMusicInfo } from '@/store/player/hook'
-import { useParallaxColors } from '@/theme/parallaxColors'
-import { useTextShadow } from '@/store/theme/hook'
+import { useParallaxColors, isValidHexColor } from '@/theme/parallaxColors'
 import { AnimatedColorText } from '@/components/common/Text'
 import WordLyricText from '@/components/common/WordLyricText'
 import { getPosition } from '@/plugins/player'
@@ -82,6 +81,8 @@ const WordLine = ({ words, lineTime, text, size, lineHeight, textAlign }: {
   const c = useParallaxColors()
   const theme = useTheme()
   const textShadow = useTextShadow()
+  const customColor = useSettingValue('playDetail.lyricHighlightColor')
+  const highlight = isValidHexColor(customColor) ? customColor : c.accent
   const [sungCount, setSungCount] = useState(0)
 
   useEffect(() => {
@@ -128,7 +129,7 @@ const WordLine = ({ words, lineTime, text, size, lineHeight, textAlign }: {
         textShadowRadius: 2,
       } : null]}
     >
-      {sung ? <Text style={{ color: c.accent }}>{sung}</Text> : null}
+      {sung ? <Text style={{ color: highlight }}>{sung}</Text> : null}
       {rest}
     </Text>
   )
@@ -142,13 +143,15 @@ const SmoothWordLine = ({ wordLine, size, lineHeight, textAlign }: {
 }) => {
   const c = useParallaxColors()
   const theme = useTheme()
+  const customColor = useSettingValue('playDetail.lyricHighlightColor')
+  const highlight = isValidHexColor(customColor) ? customColor : c.accent
   return (
     <WordLyricText
       wordLine={wordLine}
       size={size}
       lineHeight={lineHeight}
       textAlign={textAlign}
-      activeColor={c.accent}
+      activeColor={highlight}
       inactiveColor={theme['c-350']}
     />
   )
@@ -156,10 +159,13 @@ const SmoothWordLine = ({ wordLine, size, lineHeight, textAlign }: {
 
 const LrcLine = memo(({ line, lineNum, activeLine, wordLine, onLayout }: LineProps) => {
   const theme = useTheme()
+  const c = useParallaxColors()
   const isSmoothWordLyric = useSettingValue('player.isSmoothWordLyric')
   const lrcFontSize = useSettingValue('playDetail.vertical.style.lrcFontSize')
   const textAlign = useSettingValue('playDetail.style.align')
   const isZoomActiveLrc = useSettingValue('player.isZoomActiveLrc')
+  const customColor = useSettingValue('playDetail.lyricHighlightColor')
+  const highlight = isValidHexColor(customColor) ? customColor : c.accent
   const size = lrcFontSize / 10
   const lineHeight = setSpText(size) * 1.3
 
@@ -177,15 +183,15 @@ const LrcLine = memo(({ line, lineNum, activeLine, wordLine, onLayout }: LinePro
 
   const colors = useMemo(() => {
     return active ? [
-      theme['c-primary'],
-      theme['c-primary-alpha-200'],
+      highlight,
+      c.accentSoft,
       1,
     ] as const : [
       theme['c-350'],
       theme['c-300'],
       0.6,
     ] as const
-  }, [activeLine, lineNum, theme])
+  }, [active, theme, c.accentSoft, highlight])
 
   const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
