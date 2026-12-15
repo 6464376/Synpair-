@@ -14,6 +14,7 @@ import IsLyricWordByWord from '../settings/Player/IsLyricWordByWord'
 import IsSmoothWordLyric from '../settings/Player/IsSmoothWordLyric'
 import LrclibEnable from '../settings/Player/LrclibEnable'
 import LyricHighlightColor from '../settings/Player/LyricHighlightColor'
+import LyricBackgroundColor from '../settings/Player/LyricBackgroundColor'
 import IsShowSpectrum, { IsShowAmbientGlow, IsWaveProgressBar, IsZoomActiveLrc } from '../settings/Player/IsShowSpectrum'
 // 播放界面与歌词
 import PlayBarStyle from '../settings/Basic/PlayBarStyle'
@@ -25,6 +26,7 @@ import IsShowLyricRoma from '../settings/Player/IsShowLyricRoma'
 // 外观
 import AppearancePanel from '../settings/Theme/AppearancePanel'
 import GlassAppearancePanel from '../settings/Theme/GlassAppearancePanel'
+import AppIconPanel from '../settings/Theme/AppIconPanel'
 import IsHomePageScroll from '../settings/Basic/IsHomePageScroll'
 import IsUseSystemFileSelector from '../settings/Basic/IsUseSystemFileSelector'
 import IsAlwaysKeepStatusbarHeight from '../settings/Basic/IsAlwaysKeepStatusbarHeight'
@@ -62,6 +64,7 @@ export type PanelId =
   | 'source_manage'
   | 'appearance'
   | 'glass'
+  | 'app_icon'
   | 'layout'
   | 'desktop_lyric'
   | 'splash'
@@ -150,6 +153,14 @@ export const PANEL_GROUPS: PanelGroup[] = [
         intro: '全应用玻璃材质的统一参数：模糊强度、透明度和玻璃颜色，改一次所有卡片、播放条、Dock 一起变。',
         icon: 'eraser',
         color: '#6F87D9',
+      },
+      {
+        id: 'app_icon',
+        title: '软件图标',
+        desc: '内置图标 · 从相册选图',
+        intro: '内置图标点选即换、无需重新打包；自定义图片仅作预览，需重新打包后生效。',
+        icon: 'add_folder',
+        color: '#E0904F',
       },
       {
         id: 'layout',
@@ -289,6 +300,7 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
             <IsLyricWordByWord />
             <IsSmoothWordLyric />
             <LyricHighlightColor />
+            <LyricBackgroundColor />
           </Section>
           <Section title="播放页动效">
             <IsShowSpectrum />
@@ -328,6 +340,12 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
             </Block>
           </Section>
         </>
+      )
+    case 'app_icon':
+      return (
+        <Section title="软件图标">
+          <AppIconPanel />
+        </Section>
       )
     case 'layout':
       return (

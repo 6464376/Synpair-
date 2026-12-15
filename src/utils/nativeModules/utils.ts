@@ -68,6 +68,18 @@ export const openImageGallery = async(): Promise<string | null> => {
   }
 }
 
+/**
+ * 运行时切换桌面图标（无需重新打包）。
+ * iconKey 对应 activity-alias：default / sy / waveform / note / heart / infinity。
+ */
+export const changeAppIcon = async(iconKey: string): Promise<boolean> => {
+  try {
+    return await UtilsModule.changeAppIcon(iconKey) as boolean
+  } catch {
+    return false
+  }
+}
+
 export const getDeviceName = async(): Promise<string> => {
   return UtilsModule.getDeviceName().then((deviceName: string) => deviceName || 'Unknown')
 }

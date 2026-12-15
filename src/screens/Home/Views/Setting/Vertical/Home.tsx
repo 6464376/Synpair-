@@ -90,12 +90,13 @@ type Block =
 /**
  * 顶部固定的应用信息卡：不参与滚动，始终钉在设置页最上方。
  */
-const AppHeaderCard = memo(({ color, compact, sourceName, isDark, onPress }: {
+const AppHeaderCard = memo(({ color, compact, sourceName, isDark, onPress, onPressIcon }: {
   color: string
   compact: boolean
   sourceName: string
   isDark: boolean
   onPress: () => void
+  onPressIcon: () => void
 }) => {
   const c = useParallaxColors()
   return (
@@ -104,7 +105,9 @@ const AppHeaderCard = memo(({ color, compact, sourceName, isDark, onPress }: {
         style={[styles.appCardInner, compact ? styles.appCardInnerCompact : null]}
         onPress={onPress}
       >
-        <Image source={require('@/resources/images/app_icon.png')} style={styles.appIcon} resizeMode="contain" />
+        <TouchableOpacity onPress={onPressIcon} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="更换软件图标">
+          <Image source={require('@/resources/images/app_icon.png')} style={styles.appIcon} resizeMode="contain" />
+        </TouchableOpacity>
         <View style={styles.appInfo}>
           <Text style={styles.appName} size={17} color={c.label} numberOfLines={1}>Synpair</Text>
           <Text style={styles.appVer} size={11.5} color={c.label2} numberOfLines={1}>{APP_VERSION ? `v${APP_VERSION}` : ''}</Text>
@@ -253,6 +256,7 @@ export default memo(({ onOpen }: { onOpen: (id: PanelId) => void }) => {
           sourceName={sourceName}
           isDark={isDark}
           onPress={openSourceManage}
+          onPressIcon={() => { onOpen('app_icon') }}
         />
       </View>
       <View style={styles.scrollAreaWrap}>

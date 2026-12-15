@@ -104,9 +104,10 @@ export default async() => {
   initDeviceQualityAutoSwitch()
   void autoApplyQualityForDevice()
 
-  // 版本更新：启动 6 秒后查一次 GitHub Release，有新版本就弹窗（旧版完全没这一步）
+  // 版本更新：启动 6 秒后静默查一次 GitHub Release，只记录最新版本与更新日志，
+  // 用于「版本状态」面板展示；不弹窗、不 toast（避免每次启动都提示「已是最新版本」）。
   setTimeout(() => {
-    void checkUpdate()
+    void checkUpdate({ silent: true })
   }, 6000)
 
   // GitHub 歌单同步：绑定过仓库的话每天最多检查一次，等界面稳定、网络就绪后再动

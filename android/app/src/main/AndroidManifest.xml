@@ -28,10 +28,6 @@
         android:windowSoftInputMode="adjustResize"
         android:exported="true">
         <intent-filter>
-          <action android:name="android.intent.action.MAIN" />
-          <category android:name="android.intent.category.LAUNCHER" />
-        </intent-filter>
-        <intent-filter>
           <action android:name="android.intent.action.VIEW" />
           <category android:name="android.intent.category.DEFAULT" />
           <category android:name="android.intent.category.BROWSABLE" />
@@ -109,6 +105,82 @@
           <data android:pathSuffix=".lxmc" tools:targetApi="s" />
         </intent-filter>
       </activity>
+
+      <!-- 软件图标：运行时通过 activity-alias 切换桌面图标。每个 alias 都指向
+           MainActivity，只有被启用的那个 alias 才暴露 LAUNCHER 入口。
+           changeAppIcon() 通过 setComponentEnabledSetting 启用目标、禁用其余。 -->
+      <activity-alias
+        android:name=".MainActivityDefault"
+        android:enabled="true"
+        android:exported="true"
+        android:targetActivity=".MainActivity"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name">
+        <intent-filter>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+      </activity-alias>
+      <activity-alias
+        android:name=".MainActivitySy"
+        android:enabled="false"
+        android:exported="true"
+        android:targetActivity=".MainActivity"
+        android:icon="@mipmap/ic_launcher_sy"
+        android:label="@string/app_name">
+        <intent-filter>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+      </activity-alias>
+      <activity-alias
+        android:name=".MainActivityWaveform"
+        android:enabled="false"
+        android:exported="true"
+        android:targetActivity=".MainActivity"
+        android:icon="@mipmap/ic_launcher_waveform"
+        android:label="@string/app_name">
+        <intent-filter>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+      </activity-alias>
+      <activity-alias
+        android:name=".MainActivityNote"
+        android:enabled="false"
+        android:exported="true"
+        android:targetActivity=".MainActivity"
+        android:icon="@mipmap/ic_launcher_note"
+        android:label="@string/app_name">
+        <intent-filter>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+      </activity-alias>
+      <activity-alias
+        android:name=".MainActivityHeart"
+        android:enabled="false"
+        android:exported="true"
+        android:targetActivity=".MainActivity"
+        android:icon="@mipmap/ic_launcher_heart"
+        android:label="@string/app_name">
+        <intent-filter>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+      </activity-alias>
+      <activity-alias
+        android:name=".MainActivityInfinity"
+        android:enabled="false"
+        android:exported="true"
+        android:targetActivity=".MainActivity"
+        android:icon="@mipmap/ic_launcher_infinity"
+        android:label="@string/app_name">
+        <intent-filter>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+      </activity-alias>
 
       <!-- Define a FileProvider for API24+ -->
       <!-- note this is the authority name used by other modules like rn-fetch-blob, easy to have conflicts -->

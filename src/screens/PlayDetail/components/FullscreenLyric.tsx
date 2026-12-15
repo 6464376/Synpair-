@@ -21,10 +21,15 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
   const bgMode = useSettingValue('playDetail.lyricBackgroundMode')
+  const baseColor = useSettingValue('playDetail.lyricBackgroundColor')
 
-  // 全屏歌词在「无背景」状态下，底色必须用主体背景实色（跟随明暗主题），
-  // 而不是半透明的 parallax c.bg（亮色下会透出 Modal 白底变成纯白、暗色下又不一致）。
-  const baseBg = theme['c-main-background'] ?? (theme.isDark ? '#131313' : '#FFFFFF')
+  // 全屏歌词在「无背景」状态下，底色用「主题色 / 白色」二选一（默认主题色），
+  // 避免浅色主题下透出 Modal 白底变成纯白、也和顶部状态栏颜色不一致。
+  const mainBg = theme['c-main-background'] ?? (theme.isDark ? '#131313' : '#FFFFFF')
+  const appBg = theme['c-app-background']
+  // 暗色主题的 c-app-background 是透明色，退回主体背景，保证始终不透明
+  const themeBg = theme.isDark || !appBg || appBg === 'rgba(0, 0, 0, 0)' ? mainBg : appBg
+  const baseBg = baseColor === 'white' ? mainBg : themeBg
 
   const barOpacity = useRef(new Animated.Value(1)).current
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -56,6 +61,7 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
       visible={visible}
       animationType="fade"
       transparent={false}
+      statusBarTranslucent
       onShow={onShow}
       onRequestClose={onDismiss}
     >

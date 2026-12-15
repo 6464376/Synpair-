@@ -32,11 +32,13 @@ export const checkUpdate = async({ silent = false }: { silent?: boolean } = {}) 
   try {
     const info = await getVersionInfo()
     const hasNew = compareVer(versionState.versionInfo.version, info.version) < 0
+    // 无论是否有新版本，都保留最新版本信息（版本号 + 更新日志），
+    // 这样「已是最新版本」时也能看到最新版本号和本次更新内容。
     versionActions.setVersionInfo({
       status: 'idle',
       isLatest: !hasNew,
       isUnknown: false,
-      newVersion: hasNew ? info : null,
+      newVersion: info,
     })
     if (hasNew) {
       if (!silent) showModal()

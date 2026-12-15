@@ -96,7 +96,7 @@ export default memo(() => {
           label={versionInfo.status === 'checking' ? '检查中…' : '检查更新'}
           icon="available_updates"
           onPress={() => {
-            void checkUpdate().then(() => { showModal() })
+            void checkUpdate({ silent: true }).then(() => { showModal() })
           }}
         />
         <Note>更新包需手动安装；检查更新会请求项目地址获取最新版本信息。</Note>

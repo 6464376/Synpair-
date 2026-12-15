@@ -3,6 +3,7 @@ package com.synpair.music.utils;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -716,6 +717,43 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       }
     }
     promise.resolve(false);
+  }
+
+  /** 软件图标 alias：与 AndroidManifest 中的 activity-alias 一一对应 */
+  private static final String[] ICON_ALIASES = {
+    "com.synpair.music.MainActivityDefault",
+    "com.synpair.music.MainActivitySy",
+    "com.synpair.music.MainActivityWaveform",
+    "com.synpair.music.MainActivityNote",
+    "com.synpair.music.MainActivityHeart",
+    "com.synpair.music.MainActivityInfinity",
+  };
+
+  /** 运行时切换桌面图标：启用目标 alias、禁用其余 alias，无需重新打包 */
+  @ReactMethod
+  public void changeAppIcon(String iconKey, Promise promise) {
+    try {
+      String target = "com.synpair.music.MainActivityDefault";
+      if ("sy".equals(iconKey)) target = "com.synpair.music.MainActivitySy";
+      else if ("waveform".equals(iconKey)) target = "com.synpair.music.MainActivityWaveform";
+      else if ("note".equals(iconKey)) target = "com.synpair.music.MainActivityNote";
+      else if ("heart".equals(iconKey)) target = "com.synpair.music.MainActivityHeart";
+      else if ("infinity".equals(iconKey)) target = "com.synpair.music.MainActivityInfinity";
+
+      PackageManager pm = reactContext.getPackageManager();
+      for (String alias : ICON_ALIASES) {
+        int state = alias.equals(target)
+          ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+          : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        pm.setComponentEnabledSetting(
+          new ComponentName(reactContext, alias),
+          state,
+          PackageManager.DONT_KILL_APP);
+      }
+      promise.resolve(true);
+    } catch (Exception e) {
+      promise.reject("CHANGE_ICON_ERROR", e);
+    }
   }
 }
 

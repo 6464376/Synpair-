@@ -1,5 +1,5 @@
 import { useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, View, RefreshControl, type FlatListProps } from 'react-native'
+import { Animated, FlatList, View, RefreshControl, type FlatListProps } from 'react-native'
 
 import ListItem from './ListItem'
 // import { navigations } from '@/navigation'
@@ -155,7 +155,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
         width == 0
           ? null
           : (
-              <FlatList
+              <Animated.FlatList
                 key={String(rowInfo.num)}
                 ref={flatListRef}
                 style={[styles.list, { transform: [{ translateY: bounceY }] }]}

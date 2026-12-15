@@ -119,31 +119,34 @@ export default () => {
     })
   }, [loadBoards])
 
-  if (openedBoard) {
-    return (
-      <BoardDetail
-        id={openedBoard.id}
-        name={openedBoard.name}
-        source={boundInfo.current.source}
-        onBack={() => { setOpenedBoard(null) }}
-        onPlay={() => { handlePlayBoard(openedBoard.id) }}
-      />
-    )
-  }
-
+  // 榜单墙与榜单详情始终同时挂载：进入详情时只把榜单墙 display:none 隐藏，
+  // 不卸载，这样返回时音源 / 榜单列表状态原样保留，不会出现「先跳回酷我、再闪回」的慢恢复。
   return (
     <View style={styles.container}>
-      <HeaderBar ref={headerBarRef} onShowBound={() => {}} onSourceChange={handleSourceChange} />
-      <BoardsList
-        ref={boardsListRef}
-        onBoundChange={(id) => {
-          const boards = boardState.boards[boundInfo.current.source]?.list ?? []
-          const board = boards.find(b => b.id === id)
-          if (board) handleOpenBoard(board)
-        }}
-        onCollect={handleCollectBoard}
-        onPlay={handlePlayBoard}
-      />
+      <View style={[styles.boardWall, openedBoard ? styles.boardWallHidden : null]}>
+        <HeaderBar ref={headerBarRef} onShowBound={() => {}} onSourceChange={handleSourceChange} />
+        <BoardsList
+          ref={boardsListRef}
+          onBoundChange={(id) => {
+            const boards = boardState.boards[boundInfo.current.source]?.list ?? []
+            const board = boards.find(b => b.id === id)
+            if (board) handleOpenBoard(board)
+          }}
+          onCollect={handleCollectBoard}
+          onPlay={handlePlayBoard}
+        />
+      </View>
+      {openedBoard
+        ? (
+            <BoardDetail
+              id={openedBoard.id}
+              name={openedBoard.name}
+              source={boundInfo.current.source}
+              onBack={() => { setOpenedBoard(null) }}
+              onPlay={() => { handlePlayBoard(openedBoard.id) }}
+            />
+          )
+        : null}
     </View>
   )
 }
@@ -151,6 +154,12 @@ export default () => {
 const styles = createStyle({
   container: {
     flex: 1,
+  },
+  boardWall: {
+    flex: 1,
+  },
+  boardWallHidden: {
+    display: 'none',
   },
   detailHead: {
     flexDirection: 'row',

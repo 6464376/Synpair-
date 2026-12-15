@@ -227,6 +227,11 @@ declare global {
       'theme.fontShadow': boolean
 
       /**
+       * 软件图标（运行时切换桌面图标用）
+       */
+      'theme.appIcon': 'default' | 'sy' | 'waveform' | 'note' | 'heart' | 'infinity'
+
+      /**
        * 启动时自动播放歌曲
        */
       'player.startupAutoPlay': boolean
@@ -432,6 +437,11 @@ declare global {
        * 歌词页背景模式（独立于播放器页）
        */
       'playDetail.lyricBackgroundMode': 'none' | 'blur' | 'original'
+
+      /**
+       * 全屏歌词「无背景」时的底色：theme(主题色) | white(白色)
+       */
+      'playDetail.lyricBackgroundColor': 'theme' | 'white'
 
       /**
        * 横屏歌词字体大小

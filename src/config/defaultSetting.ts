@@ -99,6 +99,8 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.playerBackgroundMode': 'none',
   // 歌词页背景模式：none(无) | blur(封面模糊) | original(封面原画)
   'playDetail.lyricBackgroundMode': 'none',
+  // 全屏歌词「无背景」时的底色：theme(主题色) | white(白色)
+  'playDetail.lyricBackgroundColor': 'theme',
 
   'desktopLyric.enable': false,
   'desktopLyric.isLock': false,
@@ -165,6 +167,8 @@ const defaultSetting: LX.AppSetting = {
   'theme.bgMode': 'default',
   'theme.bgColor': '',
   'theme.fontShadow': false,
+  // 软件图标：default | sy | waveform | note | heart | infinity
+  'theme.appIcon': 'default',
 }
 
 // Synpair 品牌皮肤统一，不再根据节日自动切换为新年红皮
