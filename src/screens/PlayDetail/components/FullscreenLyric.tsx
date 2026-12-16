@@ -4,6 +4,7 @@ import { Modal, StyleSheet, TouchableOpacity, View, Animated } from 'react-nativ
 import Lyric from '../Vertical/Lyric'
 import CoverBackground from './CoverBackground'
 import Text from '@/components/common/Text'
+import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useTheme } from '@/store/theme/hook'
@@ -11,6 +12,8 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { updateSetting } from '@/core/common'
+import { toImageUri } from '@/utils/fs'
+import { log } from '@/utils/log'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 
 /**
@@ -26,6 +29,7 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
   const windowSize = useWindowSize()
   const bgMode = useSettingValue('playDetail.lyricBackgroundMode')
   const baseColor = useSettingValue('playDetail.lyricBackgroundColor')
+  const customBgImage = String(useSettingValue('playDetail.lyricBackgroundImage') ?? '')
   const landscape = !!useSettingValue('playDetail.lyricLandscape')
 
   // 全屏歌词在「无背景」状态下，底色用「主题色 / 白色」二选一（默认主题色），
@@ -57,17 +61,27 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
 
   const onShow = useCallback(() => { screenkeepAwake() }, [])
   const onDismiss = useCallback(() => {
+    log.uiTrace('全屏歌词：点击退出按钮')
     screenUnkeepAwake()
     onClose()
   }, [onClose])
 
   const toggleLandscape = useCallback(() => {
+    log.uiTrace(`全屏歌词：切换${landscape ? '竖屏' : '横屏'}`)
     updateSetting({ 'playDetail.lyricLandscape': !landscape })
   }, [landscape])
 
   const body = (
     <>
-      <CoverBackground mode={bgMode === 'none' ? 'none' : bgMode} />
+      {/* 优先使用「全屏歌词自定义背景图」，独立于主题背景与播放详情页歌词 */}
+      {customBgImage ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Image url={toImageUri(customBgImage)} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, styles.customDim]} />
+        </View>
+      ) : (
+        <CoverBackground mode={bgMode === 'none' ? 'none' : bgMode} />
+      )}
       {/* 歌词铺满整屏（可正常滚动）；点歌词区域唤出顶部按钮 */}
       <View
         style={[styles.lyric, { paddingTop: statusBarHeight + 6 }]}
@@ -75,10 +89,9 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
       >
         <Lyric />
       </View>
-      {/* 顶部半透明条：退出 + 横屏开关 */}
+      {/* 顶部半透明条：退出 + 横屏开关（去掉 box-none，避免 Android 下 opacity 动画 + box-none 导致子按钮收不到触摸） */}
       <Animated.View
-        pointerEvents="box-none"
-        style={[styles.topBar, { paddingTop: statusBarHeight + 6, opacity: barOpacity }]}
+        style={[styles.topBar, { paddingTop: statusBarHeight + 6, opacity: barOpacity, zIndex: 999, elevation: 999 }]}
       >
         <TouchableOpacity
           style={[styles.circleBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
@@ -140,6 +153,9 @@ const styles = StyleSheet.create({
   },
   lyric: {
     flex: 1,
+  },
+  customDim: {
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
   },
   topBar: {
     position: 'absolute',

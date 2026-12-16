@@ -707,6 +707,13 @@ export const log = {
   ui(...msgs: any[]) { pushWithLevel('info', 'app', LOG_SOURCE.UI, msgs) },
   uiWarn(...msgs: any[]) { pushWithLevel('warn', 'app', LOG_SOURCE.UI, msgs) },
   uiError(...msgs: any[]) { pushWithLevel('error', 'app', LOG_SOURCE.UI, msgs) },
+  /**
+   * 界面交互追踪（诊断级，允许 info 落盘）：
+   * 用于「点按钮没反应」「页面回不去」这类触摸/导航问题——这些场景平时不报错，
+   * 只有埋点追踪才能还原用户点了什么、触发了什么。落盘级别 info。
+   */
+  uiTrace(...msgs: any[]) { pushDiagnostic('info', 'app', LOG_SOURCE.UI, msgs) },
+  uiTraceWarn(...msgs: any[]) { pushDiagnostic('warn', 'app', LOG_SOURCE.UI, msgs) },
   /** 流畅度：掉帧、切换耗时过长 → 软件（卡顿） */
   perf(...msgs: any[]) { pushWithLevel('info', 'app', LOG_SOURCE.PERF, msgs) },
   perfWarn(...msgs: any[]) { pushWithLevel('warn', 'app', LOG_SOURCE.PERF, msgs) },

@@ -444,6 +444,12 @@ declare global {
       'playDetail.lyricBackgroundColor': 'theme' | 'white'
 
       /**
+       * 全屏歌词自定义背景图（相册/文件路径，空串表示未设置）。
+       * 仅对全屏歌词页生效，优先级高于背景模式与底色。
+       */
+      'playDetail.lyricBackgroundImage': string
+
+      /**
        * 全屏歌词横屏显示开关：把竖屏内容旋转 90° 以横屏方式铺满，不增删内容
        */
       'playDetail.lyricLandscape': boolean

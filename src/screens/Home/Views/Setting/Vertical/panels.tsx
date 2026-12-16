@@ -15,6 +15,7 @@ import IsSmoothWordLyric from '../settings/Player/IsSmoothWordLyric'
 import LrclibEnable from '../settings/Player/LrclibEnable'
 import LyricHighlightColor from '../settings/Player/LyricHighlightColor'
 import LyricBackgroundColor from '../settings/Player/LyricBackgroundColor'
+import LyricBackgroundImage from '../settings/Player/LyricBackgroundImage'
 import IsShowSpectrum, { IsShowAmbientGlow, IsWaveProgressBar, IsZoomActiveLrc } from '../settings/Player/IsShowSpectrum'
 // 播放界面与歌词
 import PlayBarStyle from '../settings/Basic/PlayBarStyle'
@@ -301,6 +302,7 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
             <IsSmoothWordLyric />
             <LyricHighlightColor />
             <LyricBackgroundColor />
+            <LyricBackgroundImage />
           </Section>
           <Section title="播放页动效">
             <IsShowSpectrum />

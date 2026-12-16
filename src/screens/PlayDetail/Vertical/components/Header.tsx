@@ -9,6 +9,7 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { log } from '@/utils/log'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -21,7 +22,16 @@ export default memo(() => {
   const statusBarHeight = useStatusbarHeight()
 
   const back = () => {
-    void pop(commonState.componentIds.playDetail!)
+    const compId = commonState.componentIds.playDetail
+    // 关键：componentId 缺失时不再静默失败，明确记录，方便定位「点返回没反应」
+    if (!compId) {
+      log.uiError('播放页返回失败：componentIds.playDetail 为空', { componentIds: { ...commonState.componentIds } })
+      return
+    }
+    log.uiTrace(`播放页返回：pop ${compId}`)
+    void pop(compId).catch((err: unknown) => {
+      log.uiError(`播放页返回 pop 失败：${compId}`, err)
+    })
   }
 
   return (
