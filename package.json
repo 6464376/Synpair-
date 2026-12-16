@@ -1,7 +1,7 @@
 {
   "name": "synpair",
-  "version": "1.8.23",
-  "versionCode": 114,
+  "version": "1.8.24",
+  "versionCode": 115,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",
@@ -50,6 +50,7 @@
     "@react-native-clipboard/clipboard": "^1.14.3",
     "@react-native-community/blur": "^4.4.1",
     "@react-native-community/slider": "^4.5.7",
+    "crypto-js": "^4.2.0",
     "he": "^1.2.0",
     "iconv-lite": "^0.7.3",
     "lrc-file-parser": "^2.4.2",

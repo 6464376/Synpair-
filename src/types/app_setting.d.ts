@@ -428,20 +428,25 @@ declare global {
       'playDetail.lyricHighlightColor': string
 
       /**
-       * 播放详情页背景模式：none(无背景) | blur(封面模糊铺满) | original(封面原画铺满)
+       * 播放详情页背景模式：none(无背景) | blur(封面模糊铺满) | original(封面原画铺满) | theme(主题背景图)
        * 播放器页与歌词页各自独立控制。
        */
-      'playDetail.playerBackgroundMode': 'none' | 'blur' | 'original'
+      'playDetail.playerBackgroundMode': 'none' | 'blur' | 'original' | 'theme'
 
       /**
        * 歌词页背景模式（独立于播放器页）
        */
-      'playDetail.lyricBackgroundMode': 'none' | 'blur' | 'original'
+      'playDetail.lyricBackgroundMode': 'none' | 'blur' | 'original' | 'theme'
 
       /**
        * 全屏歌词「无背景」时的底色：theme(主题色) | white(白色)
        */
       'playDetail.lyricBackgroundColor': 'theme' | 'white'
+
+      /**
+       * 全屏歌词横屏显示开关：把竖屏内容旋转 90° 以横屏方式铺满，不增删内容
+       */
+      'playDetail.lyricLandscape': boolean
 
       /**
        * 横屏歌词字体大小

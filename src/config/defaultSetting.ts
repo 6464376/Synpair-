@@ -101,6 +101,8 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.lyricBackgroundMode': 'none',
   // 全屏歌词「无背景」时的底色：theme(主题色) | white(白色)
   'playDetail.lyricBackgroundColor': 'theme',
+  // 全屏歌词横屏显示开关（默认关闭）
+  'playDetail.lyricLandscape': false,
 
   'desktopLyric.enable': false,
   'desktopLyric.isLock': false,

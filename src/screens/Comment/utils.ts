@@ -1,5 +1,5 @@
 import { toOldMusicInfo } from '@/utils'
-import music from '@/utils/musicSdk'
+import music, { findMusic } from '@/utils/musicSdk'
 
 export interface Comment {
   id: string
@@ -55,4 +55,28 @@ export const filterList = (list: Comment[]) => {
     set.add(id)
     return true
   })
+}
+
+export interface CommentSourceItem {
+  source: LX.OnlineSource
+  musicInfo: LX.Music.MusicInfoOnline
+}
+
+/**
+ * 计算当前歌曲可切换的评论来源：
+ * 首位是正在播放的音源，后面是在其他平台匹配到的同一首歌（按优先级去重）。
+ */
+export const getCommentSources = async(musicInfo: LX.Music.MusicInfoOnline): Promise<CommentSourceItem[]> => {
+  const result: CommentSourceItem[] = [{ source: musicInfo.source, musicInfo }]
+  try {
+    const matches = await findMusic(musicInfo)
+    for (const m of matches) {
+      if (!m?.source || m.source == musicInfo.source || m.source == 'local') continue
+      if (result.some(x => x.source == m.source)) continue
+      result.push({ source: m.source, musicInfo: m })
+    }
+  } catch (err) {
+    console.log('comment sources find failed', err)
+  }
+  return result
 }

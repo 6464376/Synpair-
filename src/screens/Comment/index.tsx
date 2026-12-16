@@ -6,6 +6,7 @@ import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import CommentHot from './CommentHot'
 import CommentNew from './CommentNew'
+import { getCommentSources, type CommentSourceItem } from './utils'
 import { createStyle, toast } from '@/utils/tools'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useSheetSurface } from '@/components/common/MiniSheet'
@@ -76,11 +77,27 @@ export default memo(({ componentId }: { componentId: string }) => {
   const isApple = useIsAppleStyle()
   const [total, setTotal] = useState({ hot: 0, new: 0 })
   const [draft, setDraft] = useState('')
+  const [commentSources, setCommentSources] = useState<CommentSourceItem[]>([])
+  const [activeSource, setActiveSource] = useState<string>('')
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.comment, componentId)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // 打开评论页/切歌时，跨平台匹配可切换的评论来源
+  useEffect(() => {
+    let cancelled = false
+    setCommentSources([])
+    setActiveSource('')
+    if (!musicInfo || musicInfo.source == 'local') return
+    void getCommentSources(musicInfo as LX.Music.MusicInfoOnline).then(list => {
+      if (cancelled) return
+      setCommentSources(list)
+      setActiveSource(list[0]?.source ?? '')
+    })
+    return () => { cancelled = true }
+  }, [musicInfo?.id])
 
   const tabs = useMemo(() => {
     return [
@@ -125,6 +142,13 @@ export default memo(({ componentId }: { componentId: string }) => {
     toast('评论发表功能暂未开放，可到对应音源 App 里评论')
   }
 
+  // 当前选中来源对应的歌曲信息（默认正在播放的音源）
+  const activeMusicInfo = useMemo(() => {
+    if (!musicInfo || musicInfo.source == 'local') return musicInfo as LX.Music.MusicInfoOnline
+    return (commentSources.find(s => s.source === activeSource) ?? commentSources[0])?.musicInfo ??
+      (musicInfo as LX.Music.MusicInfoOnline)
+  }, [musicInfo, commentSources, activeSource])
+
   // 界面二（Apple Music）：走独立的评论页组件树
   if (isApple) return <AppleComment componentId={componentId} />
 
@@ -164,6 +188,33 @@ export default memo(({ componentId }: { componentId: string }) => {
                   )
                 : (
                   <>
+                    {commentSources.length > 1
+                      ? (
+                        <View style={styles.sourceRow}>
+                          {commentSources.map(({ source }) => {
+                            const isActive = activeSource === source
+                            return (
+                              <TouchableOpacity
+                                key={source}
+                                style={[
+                                  styles.sourceChip,
+                                  isActive
+                                    ? { backgroundColor: c.accentSoft, borderColor: c.accent }
+                                    : { backgroundColor: c.fill, borderColor: c.glassBorderSoft },
+                                ]}
+                                activeOpacity={0.7}
+                                onPress={() => { setActiveSource(source) }}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: isActive }}
+                                accessibilityLabel={`切换评论来源 ${t(`source_real_${source}`)}`}
+                              >
+                                <Text size={11.5} color={isActive ? c.accentText : c.label2}>{t(`source_real_${source}`)}</Text>
+                              </TouchableOpacity>
+                            )
+                          })}
+                        </View>
+                      )
+                      : null}
                     <View style={styles.tabRow}>
                       <View style={[styles.tabs, { backgroundColor: c.fill }]}>
                         {tabs.map(({ id, label }) => {
@@ -197,10 +248,10 @@ export default memo(({ componentId }: { componentId: string }) => {
                       style={styles.pagerView}
                     >
                       <View collapsable={false} style={styles.pageStyle}>
-                        <HotCommentPage activeId={activeId} musicInfo={musicInfo as LX.Music.MusicInfoOnline} onUpdateTotal={setHotTotal} />
+                        <HotCommentPage activeId={activeId} musicInfo={activeMusicInfo} onUpdateTotal={setHotTotal} />
                       </View>
                       <View collapsable={false} style={styles.pageStyle}>
-                        <NewCommentPage activeId={activeId} musicInfo={musicInfo as LX.Music.MusicInfoOnline} onUpdateTotal={setNewTotal} />
+                        <NewCommentPage activeId={activeId} musicInfo={activeMusicInfo} onUpdateTotal={setNewTotal} />
                       </View>
                     </PagerView>
                     <View style={[styles.inputBar, { borderTopColor: c.separator }]}>
@@ -280,6 +331,19 @@ const styles = createStyle({
     position: 'absolute',
     right: 16,
     bottom: 8,
+  },
+  sourceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 15,
+    paddingBottom: 8,
+  },
+  sourceChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 13,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   tabRow: {
     flexDirection: 'row',

@@ -5,8 +5,8 @@ import wy from './wy'
 import mg from './mg'
 // import bd from './bd'
 import xm from './xm'
-// 汽水音乐（qs）已从内置列表移除，但模块保留：
-// 用户脚本里如果声明了 qs 平台，仍需能落到对应的 SDK 实现上。
+// 汽水音乐（qs）：官方直连取流 + CENC 本地解密（免登录），有榜单；
+// 没有歌单/热搜/评论能力，靠 caps 声明从对应页签里隐藏。
 import qs from './qs'
 import { supportQuality } from './api-source'
 import { versionChars } from './versionChars'
@@ -33,6 +33,10 @@ const sources = {
     {
       name: '咪咕音乐',
       id: 'mg',
+    },
+    {
+      name: '汽水音乐',
+      id: 'qs',
     },
     // {
     //   name: '百度音乐',

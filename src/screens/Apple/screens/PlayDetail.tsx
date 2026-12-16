@@ -12,7 +12,7 @@ import { useDrag, useWindowSize } from '@/utils/hooks'
 import { useIsPlay, usePlayerMusicInfo, usePlayMusicInfo, useProgress } from '@/store/player/hook'
 import { togglePlay, playNext, playPrev, collectMusic, uncollectMusic } from '@/core/player/player'
 import { getListMusics } from '@/core/list'
-import { LIST_IDS } from '@/config/constant'
+import { LIST_IDS, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { showMiniSheet } from '@/core/miniSheet'
 import { showCommentSheet } from '@/core/commentSheet'
 import { updateSetting } from '@/core/common'
@@ -221,7 +221,7 @@ export default ({ componentId }: { componentId: string }) => {
     <View style={[styles.container, { backgroundColor: c.background }]}>
       <CoverBackground mode={bgMode} />
       {/* 顶栏：返回 + 歌词切换 */}
-      <View style={[styles.topBar, { paddingTop: statusBarHeight + 8 }]}>
+      <View style={[styles.topBar, { paddingTop: statusBarHeight + 8 }]} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}>
         <TouchableOpacity onPress={back} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="返回">
           <Icon name="chevron-left-2" size={26} color={c.accent} />
         </TouchableOpacity>
@@ -235,7 +235,7 @@ export default ({ componentId }: { componentId: string }) => {
         {/* 封面页 */}
         <View collapsable={false}>
           <View style={styles.hero}>
-            <Image url={musicInfo.pic} style={{ width: coverSize, height: coverSize, borderRadius: AM_RADIUS.card }} />
+            <Image url={musicInfo.pic} style={{ width: coverSize, height: coverSize, borderRadius: AM_RADIUS.card }} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} />
             <View style={styles.songInfo}>
               <Text size={AM_FONT.headline} color={c.label} style={styles.title} numberOfLines={1}>{musicInfo.name}</Text>
               <View style={styles.subRow}>
@@ -262,7 +262,7 @@ export default ({ componentId }: { componentId: string }) => {
       </PagerView>
 
       {/* 播放控制 */}
-      <View style={styles.controls}>
+      <View style={styles.controls} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}>
         <TouchableOpacity
           style={styles.sideBtn}
           activeOpacity={0.5}

@@ -16,6 +16,7 @@ import { useI18n } from '@/lang'
 import playerState from '@/store/player/state'
 import CommentHot from '@/screens/Comment/CommentHot'
 import CommentNew from '@/screens/Comment/CommentNew'
+import { getCommentSources, type CommentSourceItem } from '@/screens/Comment/utils'
 import {
   getCommentSheetState,
   hideCommentSheet,
@@ -70,6 +71,8 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean, onHide: () => voi
   const [musicInfo, setMusicInfo] = useState<LX.Music.MusicInfo | null>(getPlayerMusicInfo)
   const [total, setTotal] = useState({ hot: 0, new: 0 })
   const [draft, setDraft] = useState('')
+  const [commentSources, setCommentSources] = useState<CommentSourceItem[]>([])
+  const [activeSource, setActiveSource] = useState<string>('')
 
   useEffect(() => {
     modalRef.current?.setVisible(visible)
@@ -80,6 +83,20 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean, onHide: () => voi
     setDraft('')
     requestAnimationFrame(() => { pagerViewRef.current?.setPage(0) })
   }, [visible])
+
+  // 切歌 / 换来源时，跨平台匹配可切换的评论来源
+  useEffect(() => {
+    let cancelled = false
+    setCommentSources([])
+    setActiveSource('')
+    if (!musicInfo || musicInfo.source == 'local') return
+    void getCommentSources(musicInfo as LX.Music.MusicInfoOnline).then(list => {
+      if (cancelled) return
+      setCommentSources(list)
+      setActiveSource(list[0]?.source ?? '')
+    })
+    return () => { cancelled = true }
+  }, [musicInfo?.id])
 
   // 切歌时窗口开着也同步换歌（和原生评论页一致）
   useEffect(() => {
@@ -135,6 +152,11 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean, onHide: () => voi
   }
 
   const onlineInfo = musicInfo && musicInfo.source != 'local' ? musicInfo : null
+  // 当前选中来源对应的歌曲信息（默认正在播放的音源）
+  const activeOnlineInfo = useMemo(() => {
+    if (!onlineInfo) return null
+    return (commentSources.find(s => s.source === activeSource) ?? commentSources[0])?.musicInfo ?? onlineInfo
+  }, [onlineInfo, commentSources, activeSource])
   const cover = (musicInfo as any)?.pic as string | undefined
   const currentTotal = activeId == 'hot' ? total.hot : total.new
 
@@ -154,7 +176,6 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean, onHide: () => voi
               borderColor: c.glassBorderSoft,
             },
           ]}
-          onStartShouldSetResponder={() => true}
         >
           <GlassPanel />
           <View style={styles.grabberWrap} pointerEvents="none">
@@ -187,6 +208,34 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean, onHide: () => voi
               <Icon name="close" size={12} color={c.label2} />
             </TouchableOpacity>
           </View>
+
+          {commentSources.length > 1
+            ? (
+              <View style={styles.sourceRow}>
+                {commentSources.map(({ source }) => {
+                  const isActive = activeSource === source
+                  return (
+                    <TouchableOpacity
+                      key={source}
+                      style={[
+                        styles.sourceChip,
+                        isActive
+                          ? { backgroundColor: c.accentSoft, borderColor: c.accent }
+                          : { backgroundColor: c.fill, borderColor: c.glassBorderSoft },
+                      ]}
+                      activeOpacity={0.7}
+                      onPress={() => { setActiveSource(source) }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      accessibilityLabel={`切换评论来源 ${t(`source_real_${source}`)}`}
+                    >
+                      <Text size={11.5} color={isActive ? c.accentText : c.label2}>{t(`source_real_${source}`)}</Text>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
+            )
+            : null}
 
           <View style={styles.tabRow}>
             <View style={[styles.tabs, { backgroundColor: c.fill }]}>
@@ -230,10 +279,10 @@ const CommentSheet = ({ visible, onHide }: { visible: boolean, onHide: () => voi
                     style={styles.pagerView}
                   >
                     <View collapsable={false} style={styles.page}>
-                      <HotPage activeId={activeId} musicInfo={onlineInfo} onUpdateTotal={setHotTotal} />
+                      <HotPage activeId={activeId} musicInfo={activeOnlineInfo ?? onlineInfo} onUpdateTotal={setHotTotal} />
                     </View>
                     <View collapsable={false} style={styles.page}>
-                      <NewPage activeId={activeId} musicInfo={onlineInfo} onUpdateTotal={setNewTotal} />
+                      <NewPage activeId={activeId} musicInfo={activeOnlineInfo ?? onlineInfo} onUpdateTotal={setNewTotal} />
                     </View>
                   </PagerView>
                   )
@@ -356,6 +405,19 @@ const styles = createStyle({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sourceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 15,
+    paddingBottom: 8,
+  },
+  sourceChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 13,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   tabRow: {
     flexDirection: 'row',

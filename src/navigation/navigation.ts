@@ -150,7 +150,10 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
                 {
                   fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
                   toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                  interpolation: { type: 'spring' },
+                  // spring 会在结尾回弹，真机上看着像掉帧；改成 Material 标准的
+                  // fastOutSlowIn（单调、无回弹）并固定 300ms，和顶栏/控制区过渡对齐。
+                  duration: 300,
+                  interpolation: { type: 'fastOutSlowIn' },
                 },
               ],
               elementTransitions: [

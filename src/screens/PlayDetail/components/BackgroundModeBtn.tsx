@@ -5,11 +5,12 @@ import { Icon } from '@/components/common/Icon'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import type { CoverBackgroundMode } from './CoverBackground'
 
-const ORDER: CoverBackgroundMode[] = ['none', 'blur', 'original']
+const ORDER: CoverBackgroundMode[] = ['none', 'blur', 'original', 'theme']
 const LABEL: Record<CoverBackgroundMode, string> = {
   none: '无背景',
   blur: '封面模糊',
   original: '封面原画',
+  theme: '主题背景',
 }
 
 /**

@@ -17,6 +17,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { solidCardColor } from '@/theme/cardColors'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
+import { getAppIconSource } from '@/config/appIcons'
 import { PANEL_GROUPS, type PanelId, type PanelMeta } from './panels'
 import { reportScroll } from '@/utils/scrollDirection'
 import { useWindowSize } from '@/utils/hooks'
@@ -99,6 +100,7 @@ const AppHeaderCard = memo(({ color, compact, sourceName, isDark, onPress, onPre
   onPressIcon: () => void
 }) => {
   const c = useParallaxColors()
+  const appIcon = useSettingValue('theme.appIcon')
   return (
     <ListGlassCard radius={18} solidColor={solidCardColor(color, isDark)} style={styles.appCard}>
       <BounceTouchable
@@ -106,7 +108,7 @@ const AppHeaderCard = memo(({ color, compact, sourceName, isDark, onPress, onPre
         onPress={onPress}
       >
         <TouchableOpacity onPress={onPressIcon} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="更换软件图标">
-          <Image source={require('@/resources/images/app_icon.png')} style={styles.appIcon} resizeMode="contain" />
+          <Image source={getAppIconSource(appIcon)} style={styles.appIcon} resizeMode="contain" />
         </TouchableOpacity>
         <View style={styles.appInfo}>
           <Text style={styles.appName} size={17} color={c.label} numberOfLines={1}>Synpair</Text>

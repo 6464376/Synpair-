@@ -1,118 +1,126 @@
 import { httpFetch } from '../../request'
-import { qsApi, qsHeaders, getCookie } from './utils'
-import { parseSearchItem } from './musicInfo'
+import { formatPlayTime } from '../../index'
+import { createLog, LOG_SOURCE } from '@/utils/log'
 
-/**
- * 官方搜索端点候选。汽水的搜索接口在不同版本上路径不一样，
- * 而且没登录态时不会报错、只是返回空，所以逐个试、谁先出歌用谁。
- */
-const SEARCH_ENDPOINTS = [
-  {
-    path: '/luna/search/track',
-    body: (keyword, offset, limit) => ({ keyword, search_type: 'track', offset, limit, search_id: '' }),
-  },
-  {
-    path: '/luna/search/v2',
-    body: (keyword, offset, limit) => ({ keyword, search_type: 'track', offset, limit, search_source: 'search_result' }),
-  },
-  {
-    path: '/luna/search',
-    body: (keyword, offset, limit) => ({ keyword, search_type: 'track', offset, limit }),
-  },
-]
+const log = createLog(LOG_SOURCE.SOURCE, 'qs')
 
-/** 长成一首歌的对象：有 id 和名字，并且带歌手信息 */
-const looksLikeTrack = node => {
-  if (!node || typeof node != 'object' || Array.isArray(node)) return false
-  const id = node.id
-  if (typeof id != 'string' && typeof id != 'number') return false
-  if (typeof node.name != 'string' || !node.name) return false
-  return Array.isArray(node.artists) || typeof node.artist == 'string' || node.artist != null
+const SEARCH_URL = 'https://api-vehicle.volcengine.com/v2/search/type'
+const UA = 'com.bytedance.byteautoservice/320001 (Linux; U; Android 11; zh_CN)'
+
+const headers = {
+  'User-Agent': UA,
+  Accept: 'application/json',
 }
 
-/**
- * 不知道响应外壳长什么样，就整棵树挖一遍：
- * 只要某个节点像歌，就收下，不再往下钻（避免重复和噪音）。
- */
-const collectTracks = (node, out, depth = 0) => {
-  if (!node || typeof node != 'object' || depth > 8) return
-  if (Array.isArray(node)) {
-    for (const item of node) collectTracks(item, out, depth + 1)
-    return
+// tunewithu 的 httpFetch 不支持 params 选项，这里手动拼 query。
+const buildQuery = (params) => Object.keys(params)
+  .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(params[key])}`)
+  .join('&')
+
+// 服务端只接受 10 / 20 / 30 / 50，其它值会被静默归一化。
+// 实测 real_offset / offset / page 全都不生效（永远返回第 1 页），
+// 所以固定一次取满 50 条，不再做翻页。
+const PAGE_SIZE = 50
+
+// 汽水搜索接口本身不返回逐首音质，内置只能保证 AAC 两档：
+// highest(Q06)≈257kbps → 320k，higher(Q08)≈129kbps → 128k。
+// 192k 是哔哩哔哩音源专用档位，汽水没有这一档；master/hires/flac 是否有取决于
+// 具体歌曲，不能提前硬塞给每首歌，否则列表里所有歌都会错误地显示成 Master。
+// 搜索列表统一只声明这两档；真实档位（含母带/无损）由下载弹窗和播放切换音质
+// 打开时通过网关 fetchActualQualities 按歌曲实际拥有情况重建。
+const BUILTIN_QUALITYS = ['320k', '128k']
+
+const getQualitys = () => BUILTIN_QUALITYS
+
+const pickCover = (item) => {
+  if (typeof item.cover_url === 'string' && item.cover_url) return item.cover_url
+  if (Array.isArray(item.image_list)) {
+    for (const img of item.image_list) {
+      if (typeof img === 'string' && img) return img
+      if (img && typeof img.url === 'string' && img.url) return img.url
+    }
   }
-  if (looksLikeTrack(node)) {
-    out.push(node)
-    return
-  }
-  for (const key of Object.keys(node)) collectTracks(node[key], out, depth + 1)
+  return ''
 }
 
 export default {
-  limit: 20,
+  limit: PAGE_SIZE,
   total: 0,
   page: 0,
   allPage: 1,
 
-  requestOnce(endpoint, keyword, offset, limit) {
-    const request = httpFetch(qsApi(endpoint.path), {
-      method: 'post',
-      headers: qsHeaders(),
-      body: endpoint.body(keyword, offset, limit),
-    })
-    return request.promise.then(({ body, statusCode }) => {
-      if (statusCode !== 200 || !body) return []
-      const out = []
-      collectTracks(body, out)
-      return out
+  musicSearch(str, limit = PAGE_SIZE) {
+    const params = {
+      keyword: str,
+      search_source: 'qishui',
+      search_type: 'music',
+      limit,
+    }
+
+    return httpFetch(`${SEARCH_URL}?${buildQuery(params)}`, { headers }).promise.then(({ body }) => {
+      return typeof body === 'string' ? JSON.parse(body) : body
     })
   },
 
-  async requestSearch(keyword, offset, limit) {
-    let lastError
-    for (const endpoint of SEARCH_ENDPOINTS) {
-      try {
-        const tracks = await this.requestOnce(endpoint, keyword, offset, limit)
-        if (tracks.length) return tracks
-      } catch (err) {
-        lastError = err
-      }
+  filterData(rawData) {
+    const list = []
+    const ids = new Set()
+    const items = Array.isArray(rawData) ? rawData : rawData?.data?.list
+    if (!Array.isArray(items)) return list
+    const qualitys = getQualitys()
+
+    for (const item of items) {
+      if (!item || !item.item_id) continue
+      const id = String(item.item_id)
+      if (ids.has(id)) continue
+      // 聚合搜索偶尔混入非音乐条目，media_type 有值时只留 music
+      if (item.media_type && item.media_type !== 'music') continue
+      ids.add(id)
+
+      const duration = Number(item.duration)
+      list.push({
+        singer: typeof item.author_info?.name === 'string' ? item.author_info.name : '',
+        name: typeof item.title === 'string' ? item.title : '',
+        albumName: '',
+        songmid: id,
+        source: 'qs',
+        interval: formatPlayTime(Number.isFinite(duration) ? duration : 0),
+        img: pickCover(item),
+        lrc: null,
+        // 聚合搜索不返回文件体积，留空让下载弹窗按需补全，别再显示 UNKNOWN
+        types: qualitys.map((type) => ({ type, size: null })),
+        _types: Object.fromEntries(qualitys.map((type) => [type, { size: null }])),
+        typeUrl: {},
+      })
     }
-    if (!getCookie()) {
-      throw new Error('汽水搜索需要登录 Cookie，请到 设置 → 音源 → 汽水音乐 填入')
-    }
-    if (lastError) throw lastError
-    throw new Error('汽水搜索没有返回结果，Cookie 可能已失效')
+
+    return list
   },
 
-  search(str, page = 1, limit) {
-    if (limit == null) limit = this.limit
-    const keyword = String(str ?? '').trim()
-    if (!keyword) return Promise.reject(new Error('请输入歌名或歌手'))
-    // 没 Cookie 时三个端点必然都空转，别拖慢「全部音源」并发搜索
-    if (!getCookie()) return Promise.reject(new Error('汽水搜索需要登录 Cookie，请到 设置 → 音源 → 汽水音乐 填入'))
+  search(str, page = 1) {
+    // 服务端忽略所有翻页参数，第 2 页起直接给空结果，避免列表里出现重复条目
+    if (page > 1) {
+      return Promise.resolve({
+        list: [],
+        allPage: 1,
+        limit: PAGE_SIZE,
+        total: 0,
+        source: 'qs',
+      })
+    }
 
-    const offset = (page - 1) * limit
-    return this.requestSearch(keyword, offset, limit).then(tracks => {
-      const list = []
-      const ids = new Set()
-      for (const track of tracks) {
-        const id = String(track.id)
-        if (ids.has(id)) continue
-        ids.add(id)
-        list.push(parseSearchItem(track))
-        if (list.length >= limit) break
-      }
-
-      this.page = page
+    return this.musicSearch(str, PAGE_SIZE).then((result) => {
+      const list = this.filterData(result)
+      this.page = 1
       this.total = list.length
-      // 汽水不返回总数，用「这一页有没有满」判断还有没有下一页
-      this.allPage = list.length >= limit ? page + 1 : page
+      this.allPage = 1
+      log.info(`search_done source=qs keyword="${str}" count=${list.length}`)
 
       return {
         list,
-        allPage: this.allPage,
-        limit,
-        total: this.total,
+        allPage: 1,
+        limit: PAGE_SIZE,
+        total: list.length,
         source: 'qs',
       }
     })

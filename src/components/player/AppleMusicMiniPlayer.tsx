@@ -10,6 +10,7 @@ import { useIsPlay, usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { AM_TAB_BAR_HEIGHT } from '@/components/common/AppleMusicTabBar'
+import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 
 /**
  * 界面二：Apple Music 风格 mini 播放条
@@ -53,7 +54,7 @@ export default memo(() => {
       </View>
 
       <View style={styles.row}>
-        <Image url={musicInfo?.pic ?? null} style={styles.cover} resizeMode="cover" />
+        <Image url={musicInfo?.pic ?? null} style={styles.cover} resizeMode="cover" nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} />
 
         <View style={styles.info}>
           <Text size={14} color={theme.isDark ? '#FFFFFF' : '#1C1C1E'} numberOfLines={1} style={styles.name}>

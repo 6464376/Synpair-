@@ -3,11 +3,14 @@ import { Modal, StyleSheet, TouchableOpacity, View, Animated } from 'react-nativ
 
 import Lyric from '../Vertical/Lyric'
 import CoverBackground from './CoverBackground'
+import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useParallaxColors } from '@/theme/parallaxColors'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { useWindowSize } from '@/utils/hooks'
+import { updateSetting } from '@/core/common'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 
 /**
@@ -20,8 +23,10 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
   const c = useParallaxColors()
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
+  const windowSize = useWindowSize()
   const bgMode = useSettingValue('playDetail.lyricBackgroundMode')
   const baseColor = useSettingValue('playDetail.lyricBackgroundColor')
+  const landscape = !!useSettingValue('playDetail.lyricLandscape')
 
   // 全屏歌词在「无背景」状态下，底色用「主题色 / 白色」二选一（默认主题色），
   // 避免浅色主题下透出 Modal 白底变成纯白、也和顶部状态栏颜色不一致。
@@ -56,6 +61,61 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
     onClose()
   }, [onClose])
 
+  const toggleLandscape = useCallback(() => {
+    updateSetting({ 'playDetail.lyricLandscape': !landscape })
+  }, [landscape])
+
+  const body = (
+    <>
+      <CoverBackground mode={bgMode === 'none' ? 'none' : bgMode} />
+      {/* 歌词铺满整屏（可正常滚动）；点歌词区域唤出顶部按钮 */}
+      <View
+        style={[styles.lyric, { paddingTop: statusBarHeight + 6 }]}
+        onTouchStart={showBar}
+      >
+        <Lyric />
+      </View>
+      {/* 顶部半透明条：退出 + 横屏开关 */}
+      <Animated.View
+        pointerEvents="box-none"
+        style={[styles.topBar, { paddingTop: statusBarHeight + 6, opacity: barOpacity }]}
+      >
+        <TouchableOpacity
+          style={[styles.circleBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
+          activeOpacity={0.6}
+          onPress={onDismiss}
+          accessibilityRole="button"
+          accessibilityLabel="退出全屏"
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Icon name="back-2" size={15} color={c.accentText} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.landscapeBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
+          activeOpacity={0.6}
+          onPress={toggleLandscape}
+          accessibilityRole="button"
+          accessibilityLabel={landscape ? '切换竖屏' : '切换横屏'}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Icon name="lyric-on" size={13} color={c.accentText} />
+          <Text size={11.5} color={c.accentText}>{landscape ? '竖屏' : '横屏'}</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    </>
+  )
+
+  // 横屏开关：把竖屏内容整体旋转 90° 铺满，不增删任何元素。
+  const { width, height } = windowSize
+  const landscapeRotateStyle = {
+    position: 'absolute' as const,
+    width: height,
+    height: width,
+    left: (width - height) / 2,
+    top: (height - width) / 2,
+    transform: [{ rotate: '90deg' as const }],
+  }
+
   return (
     <Modal
       visible={visible}
@@ -66,30 +126,9 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
       onRequestClose={onDismiss}
     >
       <View style={[styles.container, { backgroundColor: baseBg }]}>
-        <CoverBackground mode={bgMode === 'none' ? 'none' : bgMode} />
-        {/* 歌词铺满整屏（可正常滚动）；点歌词区域唤出顶部按钮 */}
-        <View
-          style={[styles.lyric, { paddingTop: statusBarHeight + 6 }]}
-          onTouchStart={showBar}
-        >
-          <Lyric />
-        </View>
-        {/* 顶部半透明退出条 */}
-        <Animated.View
-          pointerEvents="box-none"
-          style={[styles.topBar, { paddingTop: statusBarHeight + 6, opacity: barOpacity }]}
-        >
-          <TouchableOpacity
-            style={[styles.circleBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
-            activeOpacity={0.6}
-            onPress={onDismiss}
-            accessibilityRole="button"
-            accessibilityLabel="退出全屏"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Icon name="back-2" size={15} color={c.accentText} />
-          </TouchableOpacity>
-        </Animated.View>
+        {landscape
+          ? <View style={landscapeRotateStyle}>{body}</View>
+          : body}
       </View>
     </Modal>
   )
@@ -109,6 +148,7 @@ const styles = StyleSheet.create({
     top: 0,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingBottom: 6,
   },
@@ -119,5 +159,15 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  landscapeBtn: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
   },
 })

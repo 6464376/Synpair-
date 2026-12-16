@@ -5,6 +5,8 @@ import { handlePlayerAction, type PlayerAction } from './playerAction'
 import { handleSonglistAction } from './songlistAction'
 import { extname, stat } from '@/utils/fs'
 import { handleFileMusicAction, handleFileJSAction, handleFileLXMCAction } from './fileAction'
+import { navigations } from '@/navigation'
+import commonState from '@/store/common/state'
 
 
 const handleLinkAction = async(link: string) => {
@@ -69,8 +71,24 @@ const handleFileAction = async(link: string) => {
 // }
 
 
+// 通知栏媒体控制点封面/正文时，原生侧发的是 trackplayer://notification.click
+const openPlayDetailFromNotification = () => {
+  const componentId = commonState.componentIds.home
+  if (componentId) {
+    navigations.pushPlayDetailScreen(componentId)
+    return
+  }
+  // 冷启动时首页可能还没挂载，稍等一次再进
+  setTimeout(() => {
+    const id = commonState.componentIds.home
+    if (id) navigations.pushPlayDetailScreen(id)
+  }, 400)
+}
+
 const runLinkAction = async(link: string) => {
-  if (link.startsWith('lxmusic://')) {
+  if (link.startsWith('trackplayer://')) {
+    openPlayDetailFromNotification()
+  } else if (link.startsWith('lxmusic://')) {
     try {
       await handleLinkAction(link)
     } catch (err: any) {
