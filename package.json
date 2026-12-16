@@ -1,7 +1,7 @@
 {
   "name": "synpair",
-  "version": "1.8.22",
-  "versionCode": 113,
+  "version": "1.8.23",
+  "versionCode": 114,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",

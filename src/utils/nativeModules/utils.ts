@@ -59,10 +59,10 @@ export const screenUnkeepAwake = () => {
 
 export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promise<string>
 
-/** 自定义主题：拉起系统相册选图，返回复制到应用私有目录后的持久路径 */
-export const openImageGallery = async(): Promise<string | null> => {
+/** 拉起系统相册选图，返回复制到应用私有目录后的持久路径；destName 用于区分不同用途，避免互相覆盖 */
+export const openImageGallery = async(destName?: string): Promise<string | null> => {
   try {
-    return await UtilsModule.openImageGallery() as string | null
+    return await UtilsModule.openImageGallery(destName) as string | null
   } catch {
     return null
   }

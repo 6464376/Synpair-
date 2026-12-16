@@ -70,24 +70,43 @@ const Slogan = memo(({ slogan, startDelay, interval }: {
     ]))
     blink.start()
 
-    let cursor = 0
-    let timer: ReturnType<typeof setInterval> | null = null
+    // 逐字浮现：用 requestAnimationFrame 按「已用时间」计算应显示的字数，
+    // 而不是 setInterval 累加计数器。这样即使某一帧被阻塞，恢复后也只会
+    // 显示到「正确时间点应到的字数」，不会把积压的多次回调一次性补齐，
+    // 从而避免「一块一块」蹦字。
+    let raf: number | null = null
+    let lastCount = 0
+    let finished = false
+    const startAt = Date.now() + startDelay
+
+    const tick = () => {
+      if (finished) return
+      const elapsed = Date.now() - startAt
+      if (elapsed < 0) {
+        raf = requestAnimationFrame(tick)
+        return
+      }
+      const next = Math.min(chars.length, Math.floor(elapsed / interval) + 1)
+      if (next !== lastCount) {
+        lastCount = next
+        setCount(next)
+      }
+      if (next >= chars.length) {
+        finished = true
+        blink.stop()
+        Animated.timing(caretOpacity, { toValue: 0, duration: 180, useNativeDriver: true }).start()
+        return
+      }
+      raf = requestAnimationFrame(tick)
+    }
+
     const delay = setTimeout(() => {
-      timer = setInterval(() => {
-        cursor++
-        setCount(cursor)
-        if (cursor >= chars.length) {
-          if (timer) clearInterval(timer)
-          timer = null
-          blink.stop()
-          Animated.timing(caretOpacity, { toValue: 0, duration: 180, useNativeDriver: true }).start()
-        }
-      }, interval)
+      raf = requestAnimationFrame(tick)
     }, startDelay)
 
     return () => {
       clearTimeout(delay)
-      if (timer) clearInterval(timer)
+      if (raf != null) cancelAnimationFrame(raf)
       blink.stop()
     }
   }, [chars, caretOpacity, startDelay, interval])

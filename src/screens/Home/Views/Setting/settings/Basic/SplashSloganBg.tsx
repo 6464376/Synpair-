@@ -24,7 +24,7 @@ export default memo(() => {
     if (picking) return
     setPicking(true)
     try {
-      const path = await openImageGallery()
+      const path = await openImageGallery('splash_bg.jpg')
       if (!path) return
       updateSetting({ 'common.splashSloganBgImage': path })
       toast('已设置开屏背景图')

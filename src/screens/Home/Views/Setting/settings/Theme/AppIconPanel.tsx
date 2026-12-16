@@ -41,7 +41,7 @@ export default memo(() => {
   }, [])
 
   const pickImage = useCallback(async() => {
-    const path = await openImageGallery()
+    const path = await openImageGallery('app_icon_custom.jpg')
     if (!path) return
     setSelected('custom')
     setCustomImg(path)

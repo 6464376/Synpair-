@@ -49,6 +49,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
 
   private static final int REQUEST_GALLERY = 9021;
   private Promise galleryPromise = null;
+  private String galleryDestName = "custom_bg.jpg";
 
   /** 从系统相册选图：ACTION_PICK 返回 content uri，复制一份到应用私有目录以便长期保存 */
   private final BaseActivityEventListener galleryListener = new BaseActivityEventListener() {
@@ -65,7 +66,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         Uri uri = data.getData();
         File dir = new File(reactContext.getFilesDir(), "themes");
         if (!dir.exists()) dir.mkdirs();
-        File dest = new File(dir, "custom_bg.jpg");
+        File dest = new File(dir, galleryDestName);
         java.io.InputStream in = reactContext.getContentResolver().openInputStream(uri);
         java.io.FileOutputStream out = new java.io.FileOutputStream(dest);
         byte[] buf = new byte[8192];
@@ -90,15 +91,16 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     reactContext.addActivityEventListener(galleryListener);
   }
 
-  /** 自定义主题：直接拉起系统相册选背景图 */
+  /** 从系统相册选图：destName 指定保存到私有目录的文件名，避免主题背景 / 开屏背景 / 图标预览互相覆盖 */
   @ReactMethod
-  public void openImageGallery(Promise promise) {
+  public void openImageGallery(String destName, Promise promise) {
     Activity activity = getCurrentActivity();
     if (activity == null) {
       promise.reject("NO_ACTIVITY", "Activity not available");
       return;
     }
     galleryPromise = promise;
+    galleryDestName = (destName == null || destName.trim().isEmpty()) ? "custom_bg.jpg" : destName;
     try {
       Intent intent = new Intent(Intent.ACTION_PICK);
       intent.setType("image/*");
