@@ -17,7 +17,7 @@ type AppIconKey = LX.AppSetting['theme.appIcon']
  * 无需重新打包），另提供「从相册选图」预览。
  */
 const PRESET_ICONS = [
-  { id: 'default', name: '默认图标', desc: 'Synpair 内置默认图标', source: require('@/resources/images/app_icon.png') },
+  { id: 'default', name: '默认图标', desc: '心形灰白 · 默认', source: require('@/resources/images/app_icons/icon_heart.png') },
   { id: 'sy', name: 'SY 暖橙', desc: 'SY 字母 · 耳机 · 波形', source: require('@/resources/images/app_icons/icon_sy.png') },
   { id: 'waveform', name: '波形暗黑', desc: '黑白波形 · 极简', source: require('@/resources/images/app_icons/icon_waveform.png') },
   { id: 'note', name: '音符红', desc: '白色音符 · 红色底', source: require('@/resources/images/app_icons/icon_note.png') },

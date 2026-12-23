@@ -3,6 +3,7 @@ import { Modal, StyleSheet, TouchableOpacity, View, Animated } from 'react-nativ
 
 import Lyric from '../Vertical/Lyric'
 import CoverBackground from './CoverBackground'
+import VideoBackground from '@/components/common/VideoBackground'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
@@ -15,6 +16,7 @@ import { updateSetting } from '@/core/common'
 import { toImageUri } from '@/utils/fs'
 import { log } from '@/utils/log'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
+import { setFullscreenLyricActive, markFullscreenLyricClosing } from '@/utils/fullscreenLyricGuard'
 
 /**
  * 全屏歌词覆盖层：
@@ -29,8 +31,14 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
   const windowSize = useWindowSize()
   const bgMode = useSettingValue('playDetail.lyricBackgroundMode')
   const baseColor = useSettingValue('playDetail.lyricBackgroundColor')
-  const customBgImage = String(useSettingValue('playDetail.lyricBackgroundImage') ?? '')
   const landscape = !!useSettingValue('playDetail.lyricLandscape')
+  const portraitImage = String(useSettingValue('playDetail.lyricBackgroundImage') ?? '')
+  const landscapeImage = String(useSettingValue('playDetail.lyricBackgroundImageLandscape') ?? '')
+  const portraitVideo = String(useSettingValue('playDetail.lyricBackgroundVideo') ?? '')
+  const landscapeVideo = String(useSettingValue('playDetail.lyricBackgroundVideoLandscape') ?? '')
+  // 横屏时优先用横屏专用背景，没设置则回退到竖屏背景
+  const customBgImage = landscape ? (landscapeImage || portraitImage) : portraitImage
+  const customBgVideo = landscape ? (landscapeVideo || portraitVideo) : portraitVideo
 
   // 全屏歌词在「无背景」状态下，底色用「主题色 / 白色」二选一（默认主题色），
   // 避免浅色主题下透出 Modal 白底变成纯白、也和顶部状态栏颜色不一致。
@@ -42,6 +50,7 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
 
   const barOpacity = useRef(new Animated.Value(1)).current
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const closingRef = useRef(false)
 
   // 3 秒无操作自动淡出顶部按钮
   const showBar = useCallback(() => {
@@ -63,8 +72,38 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
   const onDismiss = useCallback(() => {
     log.uiTrace('全屏歌词：点击退出按钮')
     screenUnkeepAwake()
-    onClose()
+    // 关键修复：关闭 Modal 的瞬间，本次点击的 UP 事件会穿透到底层播放页，
+    // 恰好命中同坐标的 Header「返回」按钮，把播放详情页 pop 掉（componentIds.playDetail
+    // 被清空，后续返回全部失败、界面卡死）。这里用「关闭锁 + 等手指抬起」延迟到下一帧再
+    // 真正关闭，让 UP 事件先被 Modal 吸收，避免穿透。
+    //
+    // 仅靠 80ms 延迟在真机上时序不稳（日志显示仍会偶发穿透把播放页 pop 掉），
+    // 因此额外加一层模块级保护锁：关闭后 400ms 内屏蔽底层播放页的返回动作。
+    markFullscreenLyricClosing()
+    if (closingRef.current) return
+    closingRef.current = true
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        closingRef.current = false
+        onClose()
+      }, 80)
+    })
   }, [onClose])
+
+  // 全屏歌词打开期间 + 关闭后的短暂窗口内，屏蔽底层播放页的返回动作
+  useEffect(() => {
+    setFullscreenLyricActive(visible)
+    return () => { setFullscreenLyricActive(false) }
+  }, [visible])
+
+  // 关闭时同步停掉顶部按钮的淡出动画并清掉定时器，避免原生动画节点
+  // 在 Modal dismiss 过程中仍持有引用，导致 Android 上窗口关闭卡住。
+  useEffect(() => {
+    if (visible) return
+    if (hideTimer.current) clearTimeout(hideTimer.current)
+    barOpacity.stopAnimation()
+    barOpacity.setValue(1)
+  }, [visible, barOpacity])
 
   const toggleLandscape = useCallback(() => {
     log.uiTrace(`全屏歌词：切换${landscape ? '竖屏' : '横屏'}`)
@@ -73,8 +112,13 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
 
   const body = (
     <>
-      {/* 优先使用「全屏歌词自定义背景图」，独立于主题背景与播放详情页歌词 */}
-      {customBgImage ? (
+      {/* 背景优先级：背景视频 > 自定义背景图 > 封面/主题背景。
+          视频静音循环铺满（原生 ExoPlayer 渲染），图片带暗色蒙版保证歌词可读 */}
+      {customBgVideo ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <VideoBackground src={customBgVideo} dim={0.35} style={StyleSheet.absoluteFill} />
+        </View>
+      ) : customBgImage ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <Image url={toImageUri(customBgImage)} style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, styles.customDim]} />
@@ -134,6 +178,7 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
       visible={visible}
       animationType="fade"
       transparent={false}
+      hardwareAccelerated
       statusBarTranslucent
       onShow={onShow}
       onRequestClose={onDismiss}

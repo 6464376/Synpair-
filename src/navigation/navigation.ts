@@ -11,13 +11,20 @@ import {
 } from './screenNames'
 
 import themeState from '@/store/theme/state'
-import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
 
 // const store = getStore()
 // const getTheme = () => getter('common', 'theme')(store.getState())
+
+/**
+ * 播放页 push 锁：快速连点控制栏时只允许一次 push。
+ * 连续 push 会在栈里叠出两个播放页，重复的共享元素 nativeID 会让
+ * 原生 view 树同步错乱，最终报「remove view index above child count」崩溃。
+ */
+let isPushingPlayDetail = false
+const releasePlayDetailLock = () => { isPushingPlayDetail = false }
 
 export async function pushHomeScreen() {
   /*
@@ -119,6 +126,14 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
       },
     })
   */
+  // 连点保护：控制栏的封面/歌名被快速连点两下时会连续 push 两个播放页，
+  // 同一个播放页叠两层会让共享元素（playDetail_pic 等 nativeID 重复）无法配对，
+  // 原生侧在删除 view 时报「remove view index above child count」直接崩溃。
+  if (isPushingPlayDetail) return
+  isPushingPlayDetail = true
+  // 兜底解锁：push 的 Promise 万一不回调也不会把入口永久锁死
+  const lockTimer = setTimeout(releasePlayDetailLock, 1200)
+
   requestAnimationFrame(() => {
     const theme = themeState.theme
 
@@ -145,61 +160,35 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             componentBackgroundColor: theme.isDark ? '#18202F' : '#F4F8FF',
           },
           animations: {
-            push: skipAnimation ? {} : {
-              sharedElementTransitions: [
-                {
-                  fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                  toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                  // spring 会在结尾回弹，真机上看着像掉帧；改成 Material 标准的
-                  // fastOutSlowIn（单调、无回弹）并固定 300ms，和顶栏/控制区过渡对齐。
-                  duration: 300,
-                  interpolation: { type: 'fastOutSlowIn' },
-                },
-              ],
-              elementTransitions: [
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
-                  alpha: {
-                    from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationY: {
-                    from: -32, // Animate translationY from 16dp to 0dp
-                    duration: 300,
+            // 不再使用 RNN 的 sharedElementTransitions / elementTransitions：
+            // 它会把带 nativeID 的 React 视图临时从 React 的视图树里摘出来重挂到自己的
+            // 动画容器里。进度条/封面在转场中被点一下（或快速连点）就会触发 React Native
+            // 的原生崩溃：
+            //  - remove view index above child count（React 去删一个已被摘走的子 view）
+            //  - java.lang.AssertionError（measure 时父链走到 ViewRootImpl，
+            //    RootViewUtil.getRootView 断言失败）
+            // 改成纯 content 淡入淡出，转场期间 React 视图树保持不动，稳定优先。
+            push: skipAnimation
+              ? {}
+              : {
+                  content: {
+                    alpha: { from: 0, to: 1, duration: 220 },
                   },
                 },
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
-                  alpha: {
-                    from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationY: {
-                    from: 32, // Animate translationY from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-              ],
-              // content: {
-              //   translationX: {
-              //     from: windowSizeTools.getSize().width,
-              //     to: 0,
-              //     duration: 300,
-              //   },
-              // },
-            },
             pop: {
               content: {
-                translationX: {
-                  from: 0,
-                  to: windowSizeTools.getSize().width,
-                  duration: 300,
-                },
+                alpha: { from: 1, to: 0, duration: 200 },
               },
             },
           },
         },
       },
+    }).then(() => {
+      clearTimeout(lockTimer)
+      releasePlayDetailLock()
+    }, () => {
+      clearTimeout(lockTimer)
+      releasePlayDetailLock()
     })
   })
 }
@@ -230,76 +219,23 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
             backgroundColor: theme['c-content-background'],
           },
           layout: {
-            componentBackgroundColor: theme.isDark ? '#18202F' : '#F4F8FF',
+            // 透明窗口底色：淡入过程中露出的是上一页，而不是一块纯色底
+            // （原来固定 #F4F8FF / #18202F，自定义背景不是这个色时会「白闪一下」）
+            componentBackgroundColor: 'transparent',
           },
           animations: {
+            // 同播放页：歌单详情放弃 sharedElementTransitions。
+            // 共享元素会把封面从列表项里摘出来重挂，转场期间列表/详情同时变更就会
+            // 出现「闪一下」甚至原生崩溃；纯淡入淡出更稳也更顺。
             push: {
-              sharedElementTransitions: [
-                {
-                  fromId: `${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${info.id}`,
-                  toId: `${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_to_${info.id}`,
-                  interpolation: { type: 'spring' },
-                },
-              ],
-              elementTransitions: [
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.songlistDetail_title,
-                  alpha: {
-                    from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationX: {
-                    from: 16, // Animate translationX from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-              ],
-              // content: {
-              //   scaleX: {
-              //     from: 1.2,
-              //     to: 1,
-              //     duration: 200,
-              //   },
-              //   scaleY: {
-              //     from: 1.2,
-              //     to: 1,
-              //     duration: 200,
-              //   },
-              //   alpha: {
-              //     from: 0,
-              //     to: 1,
-              //     duration: 200,
-              //   },
-              // },
+              content: {
+                alpha: { from: 0, to: 1, duration: 220 },
+              },
             },
             pop: {
-              sharedElementTransitions: [
-                {
-                  fromId: `${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_to_${info.id}`,
-                  toId: `${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${info.id}`,
-                  interpolation: { type: 'spring' },
-                },
-              ],
-              elementTransitions: [
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.songlistDetail_title,
-                  alpha: {
-                    to: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationX: {
-                    to: 16, // Animate translationX from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-              ],
-              // content: {
-              //   alpha: {
-              //     from: 1,
-              //     to: 0,
-              //     duration: 200,
-              //   },
-              // },
+              content: {
+                alpha: { from: 1, to: 0, duration: 200 },
+              },
             },
           },
         },

@@ -4,6 +4,12 @@ declare global {
   namespace LX {
     type AddMusicLocationType = 'top' | 'bottom'
 
+    interface BgHistoryItem {
+      name: string
+      path: string
+      kind: 'image' | 'video'
+    }
+
     interface AppSetting {
       version: string
       /**
@@ -211,6 +217,11 @@ declare global {
       'theme.glassTint': string
       'theme.customBgImage': string
       'theme.customBgOpacity': number
+      /**
+       * 全局背景视频（本地路径或网络链接，空串表示未设置）。
+       * 静音循环播放，与背景图互斥，设置视频时优先使用视频。
+       */
+      'theme.customBgVideo': string
 
       /**
        * 背景模式：default=默认壁纸 / transparent=透明纯色 / custom=自定义颜色
@@ -230,6 +241,11 @@ declare global {
        * 软件图标（运行时切换桌面图标用）
        */
       'theme.appIcon': 'default' | 'sy' | 'waveform' | 'note' | 'heart' | 'infinity'
+
+      /**
+       * 背景历史记录：图片/视频背景用过就记一条，可重命名、一键切换
+       */
+      'theme.bgHistory': BgHistoryItem[]
 
       /**
        * 启动时自动播放歌曲
@@ -448,6 +464,22 @@ declare global {
        * 仅对全屏歌词页生效，优先级高于背景模式与底色。
        */
       'playDetail.lyricBackgroundImage': string
+
+      /**
+       * 全屏歌词横屏专用背景图；空串时回退到竖屏背景图
+       */
+      'playDetail.lyricBackgroundImageLandscape': string
+
+      /**
+       * 全屏歌词自定义背景视频（本地路径或网络链接，空串表示未设置）。
+       * 静音循环播放，仅对全屏歌词页生效；与背景图互斥，设置视频时优先使用视频。
+       */
+      'playDetail.lyricBackgroundVideo': string
+
+      /**
+       * 全屏歌词横屏专用背景视频；空串时回退到竖屏视频
+       */
+      'playDetail.lyricBackgroundVideoLandscape': string
 
       /**
        * 全屏歌词横屏显示开关：把竖屏内容旋转 90° 以横屏方式铺满，不增删内容

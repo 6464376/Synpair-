@@ -230,18 +230,21 @@ export default memo(({ componentId }: { componentId?: string }) => {
         style={styles.bg}
         resizeMode="cover"
       >
-        {/* 品牌区：品牌名 + 副标题，位于画面上部 */}
-        <Animated.View
-          style={[
-            styles.brandArea,
-            { opacity: contentOpacity, transform: [{ translateY: contentShift }] },
-          ]}
-          pointerEvents="none"
-        >
-          <Text style={styles.brand}>{BRAND}</Text>
-          <View style={styles.brandRule} />
-          <Text style={styles.brandSub}>与 你 一 起 听</Text>
-        </Animated.View>
+        {/* 品牌区：品牌名 + 副标题，位于画面上部。
+            默认背景图本身就是字标，再叠一层品牌文字会重复，所以只在自定义背景时才显示 */}
+        {customBg ? (
+          <Animated.View
+            style={[
+              styles.brandArea,
+              { opacity: contentOpacity, transform: [{ translateY: contentShift }] },
+            ]}
+            pointerEvents="none"
+          >
+            <Text style={styles.brand}>{BRAND}</Text>
+            <View style={styles.brandRule} />
+            <Text style={styles.brandSub}>与 你 一 起 听</Text>
+          </Animated.View>
+        ) : null}
 
         {/* slogan：位于画面底部留白区，逐字浮现（不再被父层整体 opacity 干扰） */}
         <View

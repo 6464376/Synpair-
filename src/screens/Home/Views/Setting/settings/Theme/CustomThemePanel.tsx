@@ -14,8 +14,10 @@ import { showAppDialog } from '@/core/appDialog'
 import { SliderRow } from '../../components/Controls'
 import FoldSection from '../../components/FoldSection'
 import { existsFile, mkdir, privateStorageDirectoryPath, selectFile, toImageUri } from '@/utils/fs'
-import { openImageGallery } from '@/utils/nativeModules/utils'
+import { openImageGallery, openVideoGallery } from '@/utils/nativeModules/utils'
 import { BUILTIN_BACKGROUNDS, builtinBgColor } from '@/config/builtinBackgrounds'
+import BgHistoryList from '@/components/common/BgHistoryList'
+import { addBgHistory, makeBgHistoryName, removeBgHistory, renameBgHistory } from '@/utils/bgHistory'
 
 /**
  * 自定义主题（替代对当前 UI 不起作用的洛雪旧主题墙）
@@ -47,10 +49,14 @@ export default memo(() => {
   const glassIntensity = Number(useSettingValue('theme.glassIntensity') ?? DEFAULT.glassIntensity)
   const bgImage = useSettingValue('theme.customBgImage') || ''
   const bgOpacity = Number(useSettingValue('theme.customBgOpacity') ?? DEFAULT.bgOpacity)
+  const bgVideo = useSettingValue('theme.customBgVideo') || ''
+  const bgHistory = useSettingValue('theme.bgHistory') ?? []
 
   const [hexInput, setHexInput] = useState(accent)
   const [pickerArmed, setPickerArmed] = useState(false)
   const [picking, setPicking] = useState(false)
+  const [videoUrlDraft, setVideoUrlDraft] = useState('')
+  const [showVideoUrl, setShowVideoUrl] = useState(false)
   const applyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -93,22 +99,24 @@ export default memo(() => {
       })
       const path = file?.data
       if (!path) return
-      updateSetting({ 'theme.customBgImage': path })
+      updateSetting({ 'theme.customBgImage': path, 'theme.customBgVideo': '' })
+      updateSetting({ 'theme.bgHistory': addBgHistory(bgHistory, { name: makeBgHistoryName(bgHistory, 'image'), path, kind: 'image' }) })
       toast('已设置背景图片，重启应用后生效')
     } catch (err: any) {
       toast(`选择图片失败：${err?.message ?? '请重试'}`)
     }
-  }, [])
+  }, [bgHistory])
 
   const pickFromGallery = useCallback(async() => {
     const path = await openImageGallery()
     if (!path) return
-    updateSetting({ 'theme.customBgImage': path })
+    updateSetting({ 'theme.customBgImage': path, 'theme.customBgVideo': '' })
+    updateSetting({ 'theme.bgHistory': addBgHistory(bgHistory, { name: makeBgHistoryName(bgHistory, 'image'), path, kind: 'image' }) })
     toast('已设置背景图片，重启应用后生效')
-  }, [])
+  }, [bgHistory])
 
   const pickBuiltin = useCallback((key: string) => {
-    updateSetting({ 'theme.customBgImage': key })
+    updateSetting({ 'theme.customBgImage': key, 'theme.customBgVideo': '' })
     toast('已切换背景，重启应用后生效')
   }, [])
 
@@ -134,6 +142,57 @@ export default memo(() => {
     toast('已移除背景图片')
   }, [])
 
+  const pickVideo = useCallback(async() => {
+    const path = await openVideoGallery('global_bg_video')
+    if (!path) {
+      toast('选择视频失败，请重试')
+      return
+    }
+    updateSetting({ 'theme.customBgVideo': path, 'theme.customBgImage': '' })
+    updateSetting({ 'theme.bgHistory': addBgHistory(bgHistory, { name: makeBgHistoryName(bgHistory, 'video'), path, kind: 'video' }) })
+  }, [bgHistory])
+
+  const handleRemoveVideo = useCallback(() => {
+    updateSetting({ 'theme.customBgVideo': '' })
+    toast('已移除背景视频')
+  }, [])
+
+  const saveHistory = useCallback((next: LX.BgHistoryItem[]) => {
+    updateSetting({ 'theme.bgHistory': next })
+  }, [])
+
+  const handleApplyHistory = useCallback((item: LX.BgHistoryItem) => {
+    if (item.kind === 'video') {
+      updateSetting({ 'theme.customBgVideo': item.path, 'theme.customBgImage': '' })
+    } else {
+      updateSetting({ 'theme.customBgImage': item.path, 'theme.customBgVideo': '' })
+    }
+    toast('已切换背景，重启应用后生效')
+  }, [])
+
+  const handleRenameHistory = useCallback((item: LX.BgHistoryItem, name: string) => {
+    saveHistory(renameBgHistory(bgHistory, item.path, name))
+  }, [bgHistory, saveHistory])
+
+  const handleRemoveHistory = useCallback((item: LX.BgHistoryItem) => {
+    saveHistory(removeBgHistory(bgHistory, item.path))
+  }, [bgHistory, saveHistory])
+
+  const applyVideoUrl = useCallback(() => {
+    const url = videoUrlDraft.trim()
+    if (!url) {
+      toast('请先粘贴视频链接')
+      return
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      toast('请输入 http(s) 开头的视频直链')
+      return
+    }
+    updateSetting({ 'theme.customBgVideo': url, 'theme.customBgImage': '' })
+    setVideoUrlDraft('')
+    setShowVideoUrl(false)
+  }, [videoUrlDraft])
+
   const handleReset = useCallback(() => {
     void showAppDialog({
       title: '恢复默认主题',
@@ -149,6 +208,7 @@ export default memo(() => {
         'theme.customAccentAlpha': DEFAULT.accentAlpha,
         'theme.glassIntensity': DEFAULT.glassIntensity,
         'theme.customBgImage': 'builtin:pure-white',
+        'theme.customBgVideo': '',
         'theme.customBgOpacity': DEFAULT.bgOpacity,
       })
       toast('已恢复默认主题')
@@ -293,8 +353,8 @@ export default memo(() => {
       </FoldSection>
 
       <FoldSection
-        title="背景图片"
-        desc={builtinBgColor(bgImage) ? `已设置 · ${BUILTIN_BACKGROUNDS.find(b => b.key === bgImage)?.label}` : (bgImage ? `已设置 · 明显程度 ${bgOpacity}%` : '从内置纯色或相册选一张图')}
+        title="背景"
+        desc={bgVideo ? '已设置 · 背景视频（静音循环）' : (builtinBgColor(bgImage) ? `已设置 · ${BUILTIN_BACKGROUNDS.find(b => b.key === bgImage)?.label}` : (bgImage ? `已设置 · 明显程度 ${bgOpacity}%` : '从内置纯色、相册或视频选一种'))}
         icon="album"
       >
         {/* 内置纯色背景 */}
@@ -349,6 +409,71 @@ export default memo(() => {
             {!builtinBgColor(bgImage) && bgImage ? '重新选择图片（系统文件 / 相册）' : '添加图片（系统文件 / 相册）'}
           </Text>
         </TouchableOpacity>
+
+        {/* 背景视频：与背景图互斥（设视频清图片、设图片清视频） */}
+        <Text size={11.5} color={c.label3} style={styles.groupTitle}>背景视频</Text>
+        {bgVideo
+          ? (
+              <View style={styles.bgRow}>
+                <View style={[styles.bgThumb, styles.videoThumb, { backgroundColor: c.fill }]}>
+                  <Icon name="play" size={14} color={c.label2} />
+                </View>
+                <View style={styles.bgText}>
+                  <Text size={12} color={c.label} numberOfLines={1}>已使用背景视频</Text>
+                  <Text size={10} color={c.label3} numberOfLines={2}>{bgVideo}</Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.iconBtn, { backgroundColor: c.fill }]}
+                  activeOpacity={0.6}
+                  onPress={handleRemoveVideo}
+                >
+                  <Icon name="close" size={12} color={c.label2} />
+                </TouchableOpacity>
+              </View>
+            )
+          : null}
+        <TouchableOpacity
+          style={[styles.addBtn, { backgroundColor: c.fill, borderColor: c.glassBorderSoft }]}
+          activeOpacity={0.7}
+          onPress={pickVideo}
+        >
+          <Icon name="play" size={14} color={c.label2} />
+          <Text size={12.5} color={c.label} style={styles.addBtnText}>{bgVideo ? '重新选择视频' : '选择背景视频'}</Text>
+        </TouchableOpacity>
+        {showVideoUrl
+          ? (
+              <View style={styles.urlRow}>
+                <View style={[styles.urlInputWrap, { backgroundColor: c.fill, borderColor: c.glassBorderSoft }]}>
+                  <TextInput
+                    style={[styles.urlInput, { color: c.label }]}
+                    placeholder="粘贴视频直链（http/https）"
+                    placeholderTextColor={c.label3}
+                    value={videoUrlDraft}
+                    onChangeText={setVideoUrlDraft}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onSubmitEditing={applyVideoUrl}
+                  />
+                </View>
+                <TouchableOpacity
+                  style={[styles.urlApplyBtn, { backgroundColor: c.accent }]}
+                  activeOpacity={0.7}
+                  onPress={applyVideoUrl}
+                >
+                  <Text size={12} color="#fff">确定</Text>
+                </TouchableOpacity>
+              </View>
+            )
+          : (
+              <TouchableOpacity
+                style={[styles.linkBtn, { backgroundColor: c.fill, borderColor: c.glassBorderSoft }]}
+                activeOpacity={0.7}
+                onPress={() => { setShowVideoUrl(true) }}
+              >
+                <Icon name="share" size={13} color={c.label2} />
+                <Text size={12.5} color={c.label} style={styles.addBtnText}>使用网络视频链接</Text>
+              </TouchableOpacity>
+            )}
         {!builtinBgColor(bgImage) && bgImage
           ? (
               <SliderRow
@@ -362,6 +487,17 @@ export default memo(() => {
               />
             )
           : null}
+        {bgHistory.length > 0 ? (
+          <>
+            <Text size={11.5} color={c.label3} style={styles.groupTitle}>历史记录</Text>
+            <BgHistoryList
+              items={bgHistory}
+              onApply={handleApplyHistory}
+              onRename={handleRenameHistory}
+              onRemove={handleRemoveHistory}
+            />
+          </>
+        ) : null}
         <Text size={10.5} color={c.label3} style={styles.bgRestartNote}>
           更换背景图片后需要重启应用才会完全生效。
         </Text>
@@ -581,6 +717,44 @@ const styles = createStyle({
   },
   addBtnText: {
     fontWeight: '600',
+  },
+  videoThumb: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 11,
+  },
+  urlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  urlInputWrap: {
+    flex: 1,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+  },
+  urlInput: {
+    flex: 1,
+    fontSize: 13,
+    padding: 0,
+  },
+  urlApplyBtn: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   resetBtn: {
     flexDirection: 'row',

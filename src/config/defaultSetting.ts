@@ -103,6 +103,12 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.lyricBackgroundColor': 'theme',
   // 全屏歌词自定义背景图（空串 = 未设置，仅全屏歌词页生效）
   'playDetail.lyricBackgroundImage': '',
+  // 全屏歌词横屏专用背景图（空串 = 未设置时回退到竖屏背景图）
+  'playDetail.lyricBackgroundImageLandscape': '',
+  // 全屏歌词自定义背景视频（空串 = 未设置，静音循环，仅全屏歌词页生效）
+  'playDetail.lyricBackgroundVideo': '',
+  // 全屏歌词横屏专用背景视频（空串 = 未设置时回退到竖屏视频）
+  'playDetail.lyricBackgroundVideoLandscape': '',
   // 全屏歌词横屏显示开关（默认关闭）
   'playDetail.lyricLandscape': false,
 
@@ -168,11 +174,15 @@ const defaultSetting: LX.AppSetting = {
   'theme.glassTint': '',
   'theme.customBgImage': 'builtin:pure-white',
   'theme.customBgOpacity': 30,
+  // 全局背景视频（空串 = 未设置，静音循环，与背景图互斥）
+  'theme.customBgVideo': '',
   'theme.bgMode': 'default',
   'theme.bgColor': '',
   'theme.fontShadow': false,
   // 软件图标：default | sy | waveform | note | heart | infinity
-  'theme.appIcon': 'default',
+  'theme.appIcon': 'heart',
+  // 背景历史记录：图片/视频背景用过就记一条（可重命名、一键切换）
+  'theme.bgHistory': [],
 }
 
 // Synpair 品牌皮肤统一，不再根据节日自动切换为新年红皮

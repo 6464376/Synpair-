@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native'
 
 import Section from '../../components/Section'
 import { Block, Chips, Note, SoftButton } from '../../components/Controls'
@@ -12,11 +12,18 @@ import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { useUserApiList } from '@/store/userApi'
 import { updateSetting } from '@/core/common'
-import { setApiSource } from '@/core/apiSource'
+import { setApiSource, switchApiSource } from '@/core/apiSource'
 import { probeApiSource, type SourceCheckResult } from '@/core/apiSourceCheck'
+import {
+  PLATFORMS,
+  probeBySource,
+  scoreGrade,
+  type SourceProbeResult,
+} from '@/core/platformProbe'
 import UserApiEditModal, { type UserApiEditModalType } from './UserApiEditModal'
 
 type ResultMap = Record<string, SourceCheckResult>
+type SourceProbeResultMap = Record<string, SourceProbeResult>
 
 /** 音源脚本 sources 字段里声明的平台 id → 简称 */
 const PLATFORM_LABEL: Record<string, string> = {
@@ -46,6 +53,83 @@ const StatusText = memo(({ result, checking }: { result?: SourceCheckResult, che
   if (result.status === 'ok') return <Text size={10.5} color="#2E9E5B" style={styles.statusText}>{`${result.ms}ms`}</Text>
   if (result.status === 'skipped') return <Text size={10.5} color={c.label3}>跳过</Text>
   return <Text size={10.5} color="#D9483F" style={styles.statusText}>{result.message === '初始化超时' ? '超时' : '失败'}</Text>
+})
+
+const PROBE_STATUS_TEXT: Record<string, { label: string, color: string }> = {
+  ok: { label: '可用', color: '#2E9E6B' },
+  'search-only': { label: '仅可搜索', color: '#D98B2B' },
+  fail: { label: '不可用', color: '#D9483F' },
+}
+
+/** 单脚本实测行：脚本名 + 综合评分 + 各平台状态点（绿=可用 / 橙=仅搜索 / 红=不可用 / 灰=未覆盖） */
+const SourceProbeRow = memo(({ item, result, checking, isPrimary }: {
+  item: LX.UserApi.UserApiInfo
+  result?: SourceProbeResult
+  checking: boolean
+  isPrimary: boolean
+}) => {
+  const c = useParallaxColors()
+  const grade = result ? scoreGrade(result.score) : null
+
+  // 该脚本声明覆盖的平台集合（用于区分「未覆盖」和「不可用」）
+  const declaredSet = useMemo(() => {
+    const set = new Set<string>()
+    const sources = item.sources ?? {}
+    for (const p of PLATFORMS) {
+      if ((sources as any)?.[p.id]) set.add(p.id)
+    }
+    return set
+  }, [item.sources])
+
+  return (
+    <View style={styles.sourceProbeRow}>
+      <View style={styles.sourceProbeTop}>
+        <View style={styles.sourceProbeNameRow}>
+          <Text size={13.5} color={c.label} style={styles.platformName} numberOfLines={1}>{item.name}</Text>
+          {isPrimary
+            ? (
+                <View style={[styles.tag, { backgroundColor: c.accentSoft }]}>
+                  <Text size={9} color={c.accentText} style={styles.tagText}>默认</Text>
+                </View>
+              )
+            : null}
+        </View>
+        <View style={styles.platformRight}>
+          {checking
+            ? <ActivityIndicator size={11} color={c.accent} />
+            : result
+              ? (
+                  <>
+                    <Text size={13} color={grade?.color ?? c.label3} style={styles.platformStatus}>
+                      {`${result.okCount}/${PLATFORMS.length} 可用`}
+                    </Text>
+                    <Text size={10.5} color={grade?.color ?? c.label3} style={styles.platformScoreText}>
+                      {result.score} 分 · {grade?.label ?? ''}
+                    </Text>
+                  </>
+                )
+              : <Text size={11} color={c.label3}>未检测</Text>}
+        </View>
+      </View>
+      {/* 各平台状态点 + 简称 */}
+      <View style={styles.sourceProbeDots}>
+        {PLATFORMS.map(p => {
+          const pr = result?.platforms?.[p.id]
+          const color = checking
+            ? c.separatorStrong
+            : pr
+              ? PROBE_STATUS_TEXT[pr.status]?.color
+              : (declaredSet.has(p.id) ? c.separatorStrong : c.separator)
+          return (
+            <View key={p.id} style={styles.sourceProbeDotCell}>
+              <View style={[styles.platformDot, { backgroundColor: color }]} />
+              <Text size={9.5} color={c.label3}>{p.short}</Text>
+            </View>
+          )
+        })}
+      </View>
+    </View>
+  )
 })
 
 const SourceRow = memo(({ item, enabled, isPrimary, result, checking, onToggle, onMakePrimary, onCheck }: {
@@ -154,6 +238,10 @@ export default memo(() => {
   const [checkingId, setCheckingId] = useState('')
   const [checking, setChecking] = useState(false)
   const [singleChecking, setSingleChecking] = useState(false)
+  const [sourceProbeResults, setSourceProbeResults] = useState<SourceProbeResultMap>({})
+  const [sourceProbeChecking, setSourceProbeChecking] = useState(false)
+  const [sourceProbeCheckingId, setSourceProbeCheckingId] = useState('')
+  const [sourceProbeOpen, setSourceProbeOpen] = useState(false)
   const modalRef = useRef<UserApiEditModalType>(null)
 
   const handleOpenManager = useCallback(() => {
@@ -217,6 +305,37 @@ export default memo(() => {
     toast('已切换为默认音源')
   }, [apiSource, enabledList])
 
+  /** 按音源脚本分别实测：逐个切换脚本，走「搜索 + 取流」链路测各平台实际效果 */
+  const handleProbeSources = useCallback(async() => {
+    if (sourceProbeChecking) return
+    // 只检测启用的脚本（用户实际会用到/切换到的）
+    const targets = ordered.filter(item => enabledList.includes(item.id))
+    if (!targets.length) {
+      toast('请先启用至少一个音源脚本')
+      return
+    }
+    setSourceProbeChecking(true)
+    setSourceProbeResults({})
+    setSourceProbeCheckingId('')
+    setSourceProbeOpen(true)
+    try {
+      await probeBySource(
+        targets.map(item => item.id),
+        async(id) => switchApiSource(id),
+        () => { if (apiSource) setApiSource(apiSource) },
+        (result) => {
+          setSourceProbeResults(prev => ({ ...prev, [result.id]: result }))
+          setSourceProbeCheckingId(result.id)
+        },
+      )
+    } catch (err: any) {
+      toast(`音源实测失败：${err?.message ?? err}`)
+    } finally {
+      setSourceProbeCheckingId('')
+      setSourceProbeChecking(false)
+    }
+  }, [sourceProbeChecking, ordered, enabledList, apiSource])
+
   const handleCheckAll = useCallback(async() => {
     if (checking || singleChecking) return
     if (!ordered.length) {
@@ -238,7 +357,9 @@ export default memo(() => {
       // 检测过程替换了原生脚本，把当前生效音源装载回去
       if (apiSource) setApiSource(apiSource)
     }
-  }, [checking, singleChecking, ordered, apiSource])
+    // 脚本加载检测完成后，再按脚本逐个实测各平台实际效果
+    await handleProbeSources()
+  }, [checking, singleChecking, ordered, apiSource, handleProbeSources])
 
   /** 只检测一个音源：原生层同样是单实例，检测后要把当前生效音源装回去 */
   const handleCheckOne = useCallback(async(id: string) => {
@@ -256,6 +377,16 @@ export default memo(() => {
   }, [checking, singleChecking, apiSource])
 
   const checkedCount = Object.keys(results).length
+
+  /** 已检测脚本数 / 启用脚本数，用于头部进度展示 */
+  const sourceProbeCheckedCount = useMemo(
+    () => Object.keys(sourceProbeResults).length,
+    [sourceProbeResults],
+  )
+  const enabledTargetCount = useMemo(
+    () => ordered.filter(item => enabledList.includes(item.id)).length,
+    [ordered, enabledList],
+  )
 
   return (
     <>
@@ -299,10 +430,10 @@ export default memo(() => {
         <View style={styles.footer}>
           <SoftButton
             style={styles.footerBtn}
-            label={checking ? `检测中 ${checkedCount}/${ordered.length}` : '检测全部'}
-            icon={checking ? undefined : 'available_updates'}
-            loading={checking}
-            disabled={checking || singleChecking || !ordered.length}
+            label={checking ? `检测脚本 ${checkedCount}/${ordered.length}` : '检测全部'}
+            icon={checking || sourceProbeChecking ? undefined : 'available_updates'}
+            loading={checking || sourceProbeChecking}
+            disabled={checking || singleChecking || sourceProbeChecking || !ordered.length}
             onPress={handleCheckAll}
           />
           <SoftButton
@@ -314,8 +445,60 @@ export default memo(() => {
           />
         </View>
 
+        {/* 各音源分别实测：逐个切换脚本走「搜索 + 取流」，一眼看出哪个能用 */}
+        <TouchableOpacity
+          style={[styles.platformCard, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
+          activeOpacity={0.7}
+          onPress={() => { setSourceProbeOpen(open => !open) }}
+        >
+          <View style={styles.platformHead}>
+            <Text size={13.5} color={c.label} style={styles.platformTitle}>各音源实测结果</Text>
+            <View style={styles.platformHeadRight}>
+              {sourceProbeChecking
+                ? <ActivityIndicator size={11} color={c.accent} />
+                : sourceProbeCheckedCount
+                  ? <Text size={11} color={c.label3}>{`已测 ${sourceProbeCheckedCount}/${enabledTargetCount}`}</Text>
+                  : <Text size={11} color={c.label3}>未检测</Text>}
+              <Icon
+                name="chevron-left"
+                size={11}
+                color={c.label3}
+                style={{ transform: [{ rotate: sourceProbeOpen ? '90deg' : '-90deg' }] }}
+              />
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        {sourceProbeOpen
+          ? (
+              <View style={[styles.platformBody, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}>
+                <View style={styles.platformBodyHint}>
+                  <Text size={10.5} color={c.label3}>
+                    {sourceProbeChecking
+                      ? `正在逐个切换音源实测（搜索 + 取流）… ${sourceProbeCheckingId ? (ordered.find(i => i.id === sourceProbeCheckingId)?.name ?? '') : ''}`
+                      : '逐个切换到每个音源脚本，实测它在各平台能否真正「搜索到并取到播放地址」'}
+                  </Text>
+                </View>
+                {ordered.filter(item => enabledList.includes(item.id)).map((item, index) => {
+                  const result = sourceProbeResults[item.id]
+                  return (
+                    <View key={item.id}>
+                      {index > 0 ? <View style={[styles.platformDivider, { backgroundColor: c.separator }]} /> : null}
+                      <SourceProbeRow
+                        item={item}
+                        result={result}
+                        checking={sourceProbeChecking && sourceProbeCheckingId === item.id}
+                        isPrimary={apiSource === item.id}
+                      />
+                    </View>
+                  )
+                })}
+              </View>
+            )
+          : null}
+
         <Note>
-          检测只验证脚本能否加载初始化，不代表每个平台的取流都通；检测过程中会临时切换脚本，请先不要切歌。
+          检测分两步：先逐个脚本验证能否加载初始化，再逐个切换到每个脚本实测各平台「搜索 + 取流」。检测过程中会临时切换脚本，请先不要切歌。
         </Note>
       </Section>
 
@@ -455,5 +638,112 @@ const styles = createStyle({
   qualityDesc: {
     marginTop: 6,
     lineHeight: 16,
+  },
+  platformCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginTop: 14,
+  },
+  platformHead: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  platformTitle: {
+    fontWeight: '700',
+    flex: 1,
+  },
+  platformHeadRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  platformScore: {
+    fontWeight: '800',
+  },
+  platformBody: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    marginTop: -1,
+    paddingHorizontal: 14,
+    paddingBottom: 6,
+  },
+  platformBodyHint: {
+    paddingVertical: 10,
+  },
+  platformDivider: {
+    height: StyleSheet.hairlineWidth,
+  },
+  platformRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    gap: 10,
+  },
+  platformDotWrap: {
+    width: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  platformDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  platformMain: {
+    flex: 1,
+  },
+  platformNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  platformName: {
+    fontWeight: '600',
+  },
+  platformDetail: {
+    lineHeight: 15,
+    marginTop: 3,
+  },
+  platformRight: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  platformStatus: {
+    fontWeight: '600',
+  },
+  platformScoreText: {
+    fontWeight: '700',
+  },
+  sourceProbeRow: {
+    paddingVertical: 12,
+  },
+  sourceProbeTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  sourceProbeNameRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sourceProbeDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginTop: 10,
+  },
+  sourceProbeDotCell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
 })

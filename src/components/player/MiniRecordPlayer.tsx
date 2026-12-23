@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Image from '@/components/common/Image'
 import { useIsPlay, usePlayerMusicInfo } from '@/store/player/hook'
@@ -19,32 +19,38 @@ export default memo(({ onPress }: { onPress?: () => void }) => {
   // 唱片旋转动画
   const spin = useRef(new Animated.Value(0)).current
   const spinRef = useRef<Animated.CompositeAnimation | null>(null)
+  const musicId = musicInfo?.id
 
   useEffect(() => {
-    if (isPlay) {
-      spinRef.current?.stop()
-      spinRef.current = Animated.loop(
-        Animated.timing(spin, {
-          toValue: 1,
-          duration: 4000,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-      )
-      spinRef.current.start()
-    } else {
-      spinRef.current?.stop()
-      spinRef.current = null
-    }
+    spinRef.current?.stop()
+    spinRef.current = null
+    if (!isPlay) return
+
+    // 必须先把进度归零再启动：
+    // 原生驱动的动画起点取的是「原生节点当前值」，上一次停止时如果正好停在一圈的
+    // 终点（1），再启动 toValue: 1 就成了 1 → 1 的空动画，唱片会彻底不动 ——
+    // 表现出来就是「有些歌会转、有些歌不转」。
+    spin.setValue(0)
+    spinRef.current = Animated.loop(
+      Animated.timing(spin, {
+        toValue: 1,
+        duration: 4000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    )
+    spinRef.current.start()
     return () => {
       spinRef.current?.stop()
     }
-  }, [isPlay, spin])
+    // 换歌也重新起转，保证每首歌进来都一定是转的
+  }, [isPlay, spin, musicId])
 
-  const rotate = spin.interpolate({
+  // 插值只建一次：每次渲染都新建插值节点会让原生动画重新挂载，正在跑的旋转会中断
+  const rotate = useMemo(() => spin.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
-  })
+  }), [spin])
 
   return (
     <TouchableOpacity

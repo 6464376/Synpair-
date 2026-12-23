@@ -25,7 +25,7 @@ export default ({ componentId }: { componentId: string }) => {
   if (isApple) return <ApplePlayDetail componentId={componentId} />
 
   return (
-    <PageContent>
+    <PageContent componentId={componentId}>
       <StatusBar />
       {
         isHorizontalMode

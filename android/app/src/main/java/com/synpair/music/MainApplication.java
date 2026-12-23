@@ -16,6 +16,7 @@ import com.synpair.music.lyric.LyricPackage;
 import com.synpair.music.qmc.QmcPackage;
 import com.synpair.music.userApi.UserApiPackage;
 import com.synpair.music.utils.UtilsPackage;
+import com.synpair.music.video.VideoBackgroundPackage;
 
 public class MainApplication extends NavigationApplication {
 
@@ -39,6 +40,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new UserApiPackage());
           packages.add(new CapturePackage());
           packages.add(new QmcPackage());
+          packages.add(new VideoBackgroundPackage());
           return packages;
         }
 

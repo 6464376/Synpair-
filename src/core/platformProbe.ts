@@ -271,3 +271,69 @@ export const scoreGrade = (score: number): { label: string, color: string } => {
   if (score >= 40) return { label: '一般', color: '#D98B2B' }
   return { label: '较差', color: '#D9483F' }
 }
+
+/** 单个音源脚本的整体检测结果：各平台明细 + 汇总 */
+export interface SourceProbeResult {
+  /** 脚本 id（user_api_xxx 或 builtin） */
+  id: string
+  /** 各平台实测结果 */
+  platforms: Partial<Record<string, PlatformProbeResult>>
+  /** 综合评分 */
+  score: number
+  /** 可用平台数 */
+  okCount: number
+  /** 可搜索平台数（含可用） */
+  searchableCount: number
+}
+
+/**
+ * 按音源脚本分别实测（逐个脚本切换后测各平台）。
+ *
+ * 原生层音源脚本是单实例，一次只能加载一个；检测时必须逐个切换到目标脚本，
+ * 再走「搜索 + 取流」真实链路测该脚本在各平台的表现，最后把默认音源切回去。
+ *
+ * @param scriptIds   待检测的脚本 id 列表（按期望顺序）
+ * @param switchSource 切换到指定脚本并等待初始化完成的函数（返回是否成功）
+ * @param restore     检测结束后恢复默认音源的函数
+ * @param onProgress  每个脚本检测完成的进度回调
+ */
+export const probeBySource = async(
+  scriptIds: string[],
+  switchSource: (id: string) => Promise<boolean>,
+  restore: () => void,
+  onProgress?: (result: SourceProbeResult) => void,
+): Promise<SourceProbeResult[]> => {
+  const results: SourceProbeResult[] = []
+  for (const id of scriptIds) {
+    let platforms: Partial<Record<string, PlatformProbeResult>> = {}
+    try {
+      const ok = await switchSource(id)
+      if (!ok) {
+        // 脚本加载失败：所有平台直接判不可用
+        for (const p of PLATFORMS) {
+          platforms[p.id] = { status: 'fail', message: '脚本加载失败', score: 0 }
+        }
+      } else {
+        platforms = (await probeAllPlatforms()).results
+      }
+    } catch (err) {
+      for (const p of PLATFORMS) {
+        platforms[p.id] = { status: 'fail', message: describeError(err), score: 0 }
+      }
+    }
+    const list = Object.values(platforms).filter(Boolean) as PlatformProbeResult[]
+    const okCount = list.filter(r => r.status === 'ok').length
+    const searchableCount = list.filter(r => r.status === 'ok' || r.status === 'search-only').length
+    const result: SourceProbeResult = {
+      id,
+      platforms,
+      score: gradeScore(platforms),
+      okCount,
+      searchableCount,
+    }
+    results.push(result)
+    onProgress?.(result)
+  }
+  restore()
+  return results
+}

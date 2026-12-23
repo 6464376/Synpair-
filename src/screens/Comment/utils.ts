@@ -1,5 +1,5 @@
 import { toOldMusicInfo } from '@/utils'
-import music, { findMusic } from '@/utils/musicSdk'
+import music, { findMusic, hasCapability } from '@/utils/musicSdk'
 
 export interface Comment {
   id: string
@@ -67,11 +67,18 @@ export interface CommentSourceItem {
  * 首位是正在播放的音源，后面是在其他平台匹配到的同一首歌（按优先级去重）。
  */
 export const getCommentSources = async(musicInfo: LX.Music.MusicInfoOnline): Promise<CommentSourceItem[]> => {
-  const result: CommentSourceItem[] = [{ source: musicInfo.source, musicInfo }]
+  const result: CommentSourceItem[] = []
+  // 正在播放的音源本身也要有评论能力才放进去（例如汽水 qs 不支持评论，不应出现在候选里）
+  if (hasCapability(musicInfo.source, 'comment')) {
+    result.push({ source: musicInfo.source, musicInfo })
+  }
   try {
     const matches = await findMusic(musicInfo)
     for (const m of matches) {
       if (!m?.source || m.source == musicInfo.source || m.source == 'local') continue
+      // 只收录真正支持评论的音源；汽水（qs）没有评论接口，点了只会「暂不支持评论」，
+      // 直接从这里排除，避免切换后白屏/报错。
+      if (!hasCapability(m.source, 'comment')) continue
       if (result.some(x => x.source == m.source)) continue
       result.push({ source: m.source, musicInfo: m })
     }

@@ -87,6 +87,9 @@ export default memo(({ componentId }: { componentId: string }) => {
           break
         case 'background':
           screenUnkeepAwake()
+          // 退出到后台时关闭全屏歌词，避免从灵动岛/多任务重进后仍停留在全屏歌词横屏，
+          // 而全屏歌词返回保护锁又处于 active，导致返回键被吞、界面卡死。
+          setIsFullscreen(false)
           break
       }
     })
@@ -106,9 +109,14 @@ export default memo(({ componentId }: { componentId: string }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 当前页对应的背景模式（播放器页 / 歌词页各自独立）
+  const currentBgMode = pageIndex === 1 ? lyricBgMode : playerBgMode
+
   return (
-    <>
-      <Header />
+    <View style={styles.root}>
+      {/* 封面背景铺满整个播放页（含顶部 Header 区域），避免浅色主题下 Header 露白、与下方割裂 */}
+      <CoverBackground mode={currentBgMode} />
+      <Header componentId={componentId} />
       <View style={styles.container}>
         <PagerView
           ref={pagerViewRef}
@@ -117,17 +125,15 @@ export default memo(({ componentId }: { componentId: string }) => {
           // onPageScrollStateChanged={onPageScrollStateChanged}
           style={styles.pagerView}
         >
-          {/* 播放器页：独立背景 + 顶部背景按钮 */}
+          {/* 播放器页：顶部背景按钮 */}
           <View collapsable={false} style={styles.pageWrap}>
-            <CoverBackground mode={playerBgMode} />
             <View style={styles.toolbar}>
               <BackgroundModeBtn value={playerBgMode} onChange={setPlayerBg} />
             </View>
             <Pic componentId={componentId} onShowLyric={showLyricPage} />
           </View>
-          {/* 歌词页：独立背景 + 顶部「全屏 / 背景」按钮 */}
+          {/* 歌词页：顶部「全屏 / 背景」按钮 */}
           <View collapsable={false} style={styles.pageWrap}>
-            <CoverBackground mode={lyricBgMode} />
             <View style={styles.toolbar}>
               <BackgroundModeBtn value={lyricBgMode} onChange={setLyricBg} />
               <TouchableBtn label="全屏歌词" icon="lyric-on" onPress={() => { setIsFullscreen(true) }} />
@@ -142,11 +148,15 @@ export default memo(({ componentId }: { componentId: string }) => {
         <Player />
       </View>
       <FullscreenLyric visible={isFullscreen} onClose={() => { setIsFullscreen(false) }} />
-    </>
+    </View>
   )
 })
 
 const styles = createStyle({
+  root: {
+    flex: 1,
+    position: 'relative',
+  },
   container: {
     flex: 1,
     flexDirection: 'column',

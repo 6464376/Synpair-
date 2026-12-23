@@ -61,7 +61,7 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
       </ListInfoContext.Provider>
       <Animated.View
         style={[
-          isHorizontalMode ? styles.hPlayerDock : null,
+          isHorizontalMode ? styles.hPlayerDock : styles.vPlayerDock,
           { transform: [{ translateY }, { scale }], opacity },
         ]}
         pointerEvents="box-none"
@@ -73,7 +73,7 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
 
   if (!isHorizontalMode) {
     return (
-      <PageContent>
+      <PageContent componentId={componentId}>
         <StatusBar />
         {body}
       </PageContent>
@@ -81,7 +81,7 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
   }
 
   return (
-    <PageContent>
+    <PageContent componentId={componentId}>
       <StatusBar />
       <View style={[styles.hRoot, { paddingTop: statusBarHeight + 8 }]}>
         <View
@@ -113,6 +113,10 @@ const styles = createStyle({
     alignItems: 'center',
     paddingHorizontal: 6,
     paddingBottom: 2,
+  },
+  vPlayerDock: {
+    // 竖屏：播放条 78% 宽，必须居中，否则会左对齐贴边
+    alignItems: 'center',
   },
   hPanel: {
     flex: 1,

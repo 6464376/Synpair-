@@ -55,10 +55,15 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onBack, onShowSear
   }
 
   useEffect(() => {
+    // 从「资料库首页」点进某个歌单时（onBack 存在），activeListId 已经由点击同步设置好了，
+    // 这里绝对不能再从存储里读「上次选中的歌单」去覆盖它：
+    // saveListPrevSelectId 是异步写，读回来的往往还是上一个歌单的 id，
+    // 覆盖后会触发 mylistToggled，列表先渲染成上一个歌单再切回来 —— 就是那一下「闪」。
+    if (onBack) return
     void getListPrevSelectId().then((id) => {
       setActiveList(id)
     })
-  }, [])
+  }, [onBack])
 
   return (
     <View style={[styles.wrap, { opacity: visibleBar ? 1 : 0 }]}>

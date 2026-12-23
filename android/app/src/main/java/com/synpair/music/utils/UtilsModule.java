@@ -48,8 +48,11 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   UtilsEvent utilsEvent;
 
   private static final int REQUEST_GALLERY = 9021;
+  private static final int REQUEST_VIDEO = 9022;
   private Promise galleryPromise = null;
   private String galleryDestName = "custom_bg.jpg";
+  private Promise videoPromise = null;
+  private String videoDestName = "lyric_bg_video.mp4";
 
   /** 从系统相册选图：ACTION_PICK 返回 content uri，复制一份到应用私有目录以便长期保存 */
   private final BaseActivityEventListener galleryListener = new BaseActivityEventListener() {
@@ -82,6 +85,54 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
   };
 
+  /** 从系统相册/文件选择视频：ACTION_PICK 返回 content uri，复制到私有目录并保留原始扩展名 */
+  private final BaseActivityEventListener videoListener = new BaseActivityEventListener() {
+    @Override
+    public void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
+      if (requestCode != REQUEST_VIDEO || videoPromise == null) return;
+      Promise promise = videoPromise;
+      videoPromise = null;
+      if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+        promise.resolve(null);
+        return;
+      }
+      try {
+        Uri uri = data.getData();
+        // 从 uri 推断扩展名，尽量保留原格式（mp4/webm/3gp…），ExoPlayer 才能正确解码
+        String ext = guessExtension(uri);
+        File dir = new File(reactContext.getFilesDir(), "themes");
+        if (!dir.exists()) dir.mkdirs();
+        File dest = new File(dir, videoDestName + (ext.isEmpty() ? "" : "." + ext));
+        java.io.InputStream in = reactContext.getContentResolver().openInputStream(uri);
+        java.io.FileOutputStream out = new java.io.FileOutputStream(dest);
+        byte[] buf = new byte[8192];
+        int len;
+        while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+        out.flush();
+        out.close();
+        in.close();
+        promise.resolve(dest.getAbsolutePath());
+      } catch (Exception e) {
+        promise.reject("VIDEO_ERROR", e);
+      }
+    }
+  };
+
+  /** 从 content uri 或文件名推断视频扩展名（去 query，找最后一个点） */
+  private String guessExtension(Uri uri) {
+    String name = uri.getLastPathSegment();
+    if (name == null || name.isEmpty()) name = uri.toString();
+    int dot = name.lastIndexOf('.');
+    if (dot < 0) return "";
+    String ext = name.substring(dot + 1).toLowerCase();
+    // 去掉可能的 query 尾巴
+    int q = ext.indexOf('?');
+    if (q >= 0) ext = ext.substring(0, q);
+    // 只保留常见视频扩展名，避免把乱七八糟的尾巴当扩展名
+    if (ext.matches("^(mp4|m4v|webm|mkv|3gp|mov|avi|ts|flv)$")) return ext;
+    return "mp4";
+  }
+
   UtilsModule(ReactApplicationContext reactContext) {
     super(reactContext);
     this.reactContext = reactContext;
@@ -89,6 +140,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     registerScreenBroadcastReceiver();
     registerAudioDeviceCallback();
     reactContext.addActivityEventListener(galleryListener);
+    reactContext.addActivityEventListener(videoListener);
   }
 
   /** 从系统相册选图：destName 指定保存到私有目录的文件名，避免主题背景 / 开屏背景 / 图标预览互相覆盖 */
@@ -108,6 +160,26 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } catch (Exception e) {
       galleryPromise = null;
       promise.reject("GALLERY_ERROR", e);
+    }
+  }
+
+  /** 从系统选择视频：destName 指定保存到私有目录的文件名（不含扩展名，扩展名按源格式保留） */
+  @ReactMethod
+  public void openVideoGallery(String destName, Promise promise) {
+    Activity activity = getCurrentActivity();
+    if (activity == null) {
+      promise.reject("NO_ACTIVITY", "Activity not available");
+      return;
+    }
+    videoPromise = promise;
+    videoDestName = (destName == null || destName.trim().isEmpty()) ? "lyric_bg_video" : destName.trim();
+    try {
+      Intent intent = new Intent(Intent.ACTION_PICK);
+      intent.setType("video/*");
+      activity.startActivityForResult(intent, REQUEST_VIDEO);
+    } catch (Exception e) {
+      videoPromise = null;
+      promise.reject("VIDEO_ERROR", e);
     }
   }
 

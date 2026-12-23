@@ -468,6 +468,9 @@ export default () => {
         style={styles.container}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}
+        // 关闭原生裁剪：歌词行在 Modal/切歌时数据会清空，removeClippedSubviews 会在
+        // Android 上触发「remove view index above child count」的 native 崩溃
+        removeClippedSubviews={false}
         ListHeaderComponent={spaceComponent}
         ListFooterComponent={spaceComponent}
         onScrollBeginDrag={handleScrollBeginDrag}

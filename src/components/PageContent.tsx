@@ -2,7 +2,9 @@ import { View, Image, StyleSheet } from 'react-native'
 
 import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
+import VideoBackground from '@/components/common/VideoBackground'
 import { useWindowSize } from '@/utils/hooks'
+import { useScreenFocused } from '@/navigation/hooks'
 import { scaleSizeAbsHR } from '@/utils/pixelRatio'
 import { defaultHeaders } from './common/Image'
 import SizeView from './SizeView'
@@ -13,6 +15,7 @@ import { isBuiltinBg, builtinBgColor } from '@/config/builtinBackgrounds'
 import { useIsAppleStyle } from '@/store/uiStyle'
 
 interface Props {
+  componentId?: string
   children: React.ReactNode
 }
 
@@ -27,16 +30,17 @@ const BLUR_RADIUS = Math.max(scaleSizeAbsHR(26), 16)
  * 修复：设置自定义背景后不再叠加蓝/紫/青彩色光斑（glowLayer），
  * 避免「纯白图片却出现蓝紫区域」。内置纯色背景直接铺满整屏纯色。
  */
-export default ({ children }: Props) => {
+export default ({ componentId, children }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
   const pic = useBgPic()
   const isApple = useIsAppleStyle()
-  const customBg = (useSettingValue('theme.customBgImage') as string) || ''
+  const customBg = useSettingValue('theme.customBgImage') || ''
+  const customBgVideo = useSettingValue('theme.customBgVideo') || ''
   const bgOpacity = Math.min(1, Math.max(0, Number(useSettingValue('theme.customBgOpacity') ?? 30) / 100))
   // 背景模式：default / transparent / custom
   const bgMode = (useSettingValue('theme.bgMode') as string) || 'default'
-  const bgColor = (useSettingValue('theme.bgColor') as string) || ''
+  const bgColor = useSettingValue('theme.bgColor') || ''
   // 动态背景「明显程度」：0 接近纯色底，100 几乎完整显示专辑封面
   const intensity = Math.min(100, Math.max(0, Number(useSettingValue('theme.dynamicBgIntensity')) || 50)) / 100
   const blurRadius = Math.max(4, Math.round(BLUR_RADIUS + 10 - 24 * intensity))
@@ -46,7 +50,7 @@ export default ({ children }: Props) => {
   // 透明模式：不显示默认底图、光斑和动态封面，只留一块接近透明的纯色底。
   // 自定义颜色：用用户选的纯色铺满，也不显示默认底图和光斑。
   // 界面二（Apple Music）：纯白/纯黑底，不叠加品牌底图与彩色光斑。
-  const flatMode = isApple || bgMode === 'transparent' || bgMode === 'custom'
+  const flatMode = isApple || bgMode === 'transparent' || bgMode === 'custom' || !!customBgVideo
   const flatColor = isApple
     ? (theme.isDark ? '#0D0D0F' : '#FFFFFF')
     : (bgMode === 'custom' && bgColor ? bgColor : (theme.isDark ? '#0D0D0F' : '#F5F7FB'))
@@ -55,6 +59,8 @@ export default ({ children }: Props) => {
   const builtinColor = isBuiltinBg(customBg) ? builtinBgColor(customBg) : ''
   // 有自定义背景（内置纯色或用户图片）时，去掉彩色光斑层
   const hasCustomBg = !!customBg
+  // 当前页面是否顶层可见：多页面栈下只让顶层页面播放全局背景视频
+  const focused = useScreenFocused(componentId)
 
   return (
     <>
@@ -136,7 +142,19 @@ export default ({ children }: Props) => {
                   />
                 </View>
               </>
-            )}
+              )}
+
+        {customBgVideo && componentId
+          ? (
+              // 全局背景视频：优先级最高，铺满整屏（静音循环），只在顶层页面播放。
+              // 必须放在其它背景层之上、内容之下，否则会被纯色底/模糊封面盖住。
+              // 包裹层底色用 transparent：视频首帧/换源瞬间 TextureView 可能是空的，
+              // 之前用白色底会「整块白闪一下」，透明则露出下面的主题背景，观感连续。
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: 'transparent' }]} pointerEvents="none">
+                <VideoBackground src={customBgVideo} dim={0.35} playing={focused} style={StyleSheet.absoluteFill} />
+              </View>
+            )
+          : null}
 
         <View style={styles.content}>{children}</View>
       </View>

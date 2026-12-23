@@ -68,6 +68,15 @@ export const openImageGallery = async(destName?: string): Promise<string | null>
   }
 }
 
+/** 拉起系统选择视频，返回复制到应用私有目录后的持久路径；destName 用于区分用途（扩展名按源格式保留） */
+export const openVideoGallery = async(destName?: string): Promise<string | null> => {
+  try {
+    return await UtilsModule.openVideoGallery(destName) as string | null
+  } catch {
+    return null
+  }
+}
+
 /**
  * 运行时切换桌面图标（无需重新打包）。
  * iconKey 对应 activity-alias：default / sy / waveform / note / heart / infinity。

@@ -267,7 +267,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   }
 
   return (
-    <PageContent>
+    <PageContent componentId={componentId}>
       <View style={[styles.container, { paddingTop: statusBarHeight }]}>
 
       {/* 导航栏 */}

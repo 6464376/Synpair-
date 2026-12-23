@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle }
 import { Animated, type FlatList, View, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 
 import listState from '@/store/list/state'
+import { allMusicList } from '@/utils/listManage'
 import playerState from '@/store/player/state'
 import { getListPosition, getListPrevSelectId, saveListPosition } from '@/utils/data'
 // import { useMusicList } from '@/store/list/hook'
@@ -58,10 +59,37 @@ const usePlayIndex = () => {
 }
 
 
+/**
+ * 各歌单上次的滚动位置（内存缓存）。
+ * 从存储读位置是异步的，等读完再 scrollToOffset 会有一次明显的位移跳动（看起来像闪一下）；
+ * 有了内存缓存就能在列表首帧直接定位。
+ */
+const lastOffsetCache = new Map<string, number>()
+
+/** 读取内存里缓存的滚动位置（没有则 undefined） */
+export const getCachedListOffset = (id: string) => lastOffsetCache.get(id)
+
+/**
+ * 在打开歌单详情页之前先把上次的滚动位置放进内存缓存。
+ * 这样详情页首帧就能用 initialScrollIndex 直接渲染在目标行，
+ * 不用「先渲染顶部 → 异步读到位置 → 跳过去」，跳的过程中那一段没有渲染，就是闪。
+ */
+export const primeListOffset = (id: string, offset: number) => {
+  lastOffsetCache.set(id, offset)
+}
+
 const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, onSelectAll }, ref) => {
   // const t = useI18n()
   const flatListRef = useRef<FlatList>(null)
-  const [currentList, setList] = useState<LX.List.ListMusics>([])
+  // 首帧就用内存里已加载的当前歌单歌曲，避免「点进歌单先白一下再出列表」。
+  // 注意必须用 listManage 里的 allMusicList —— 那才是 getListMusics 真正写入的缓存，
+  // listState 里那个同名字段从来没有写入过（一直为空），这也是之前「首帧直出」没生效的原因。
+  const [currentList, setList] = useState<LX.List.ListMusics>(() => {
+    const id = listState.activeListId
+    if (!id) return []
+    const cached = allMusicList.get(id)
+    return cached ? [...cached] : []
+  })
   const listFirstScrollRef = useRef(false)
   const isMultiSelectModeRef = useRef(false)
   const selectModeRef = useRef<SelectMode>('single')
@@ -79,9 +107,28 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   const { bounceY, onScrollEndDrag, onMomentumScrollEnd } = useScrollBoundaryBounce()
   // 整份列表只订阅一次玻璃配色，传给每一行，避免几十行各挂主题/设置订阅
   const cardGlass = useCardGlass()
+  // 进入歌单时要恢复到的滚动位置（内存缓存，没有就是 0）
+  const initialOffsetRef = useRef(lastOffsetCache.get(listState.activeListId) ?? 0)
+  const initialOffset = initialOffsetRef.current
+  /**
+   * 让 FlatList 直接从上次浏览的位置开始渲染。
+   *
+   * 只给 contentOffset 是不够的：FlatList 初始永远从第 0 条开始渲染
+   * （initialNumToRender 条），而视口已经被 contentOffset 挪到第 N 条 ——
+   * 中间这一片既没有渲染，第 0~initialNumToRender 条又被 ScrollFold
+   * 折叠成透明，于是整份列表先「消失」，再等分批渲染追上视口才「出现」。
+   * initialScrollIndex 把初始渲染窗口直接挪到视口所在行，一次到位。
+   */
+  const initialScrollIndex = useMemo(() => {
+    if (!initialOffset || !currentList.length) return undefined
+    const index = Math.floor(initialOffset / ITEM_HEIGHT) * (rowInfo.current.rowNum ?? 1)
+    return Math.max(0, Math.min(index, currentList.length - 1))
+  }, [])
   // 滚动位置：由 Animated.event(useNativeDriver: true) 驱动，折叠插值全部跑在
-  // 原生 UI 线程，滚动帧不再逐帧过 JS 桥
-  const scrollY = useRef(new Animated.Value(0)).current
+  // 原生 UI 线程，滚动帧不再逐帧过 JS 桥。
+  // 初值必须等于恢复后的位置，否则首帧的折叠插值（translateY/opacity）全按 0 算，
+  // 视口里的卡片会被算成「已经被压进顶部」，看起来就是闪一下。
+  const scrollY = useRef(new Animated.Value(initialOffset)).current
   // console.log('render music list')
 
   useImperativeHandle(ref, () => ({
@@ -128,7 +175,10 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     const updateList = (id: string) => {
       if (currentListIdRef.current == id) return
       isUpdateingList = true
-      setList([])
+      // 命中内存缓存时直接渲染；没命中时先保留当前列表，等异步读完再替换。
+      // 以前这里会先 setList([]) 清空，表现出来就是整个列表「消失一下再出现」。
+      const cached = allMusicList.get(id)
+      if (cached) setList([...cached])
       currentListIdRef.current = id
       void Promise.all([getListMusics(id), getListPosition(id)]).then(([list, position]) => {
         requestAnimationFrame(() => {
@@ -181,7 +231,25 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         }
       })
     }
-    if (global.lx.jumpMyListPosition) {
+    // 首帧优先：进入歌单前已经预取过歌曲（在内存缓存里）时，直接用它渲染，
+    // 不再等 getListPrevSelectId / getListMusics / getListPosition 这几个异步读取，
+    // 否则点进歌单会先空一下、再整表重建一次，看起来就是卡顿。
+    const cachedId = listState.activeListId
+    if (!global.lx.jumpMyListPosition && cachedId && allMusicList.has(cachedId)) {
+      currentListIdRef.current = cachedId
+      isUpdateingList = false
+      listFirstScrollRef.current = true
+      // 滚动位置属于锦上添花，异步补上即可，不阻塞首帧；
+      // 如果内存里已有上次的位置，列表首帧就用 contentOffset 定位好了，这里不必再动
+      if (!lastOffsetCache.has(cachedId)) {
+        void getListPosition(cachedId).then((position) => {
+          if (currentListIdRef.current != cachedId) return
+          try {
+            flatListRef.current?.scrollToOffset({ offset: position, animated: false })
+          } catch {}
+        })
+      }
+    } else if (global.lx.jumpMyListPosition) {
       global.lx.jumpMyListPosition = false
       if (playerState.playMusicInfo.listId) {
         waitJumpListPositionRef.current = true
@@ -264,6 +332,15 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   const scrollBar = useGlassScrollBar()
+  const restoredOffsetRef = useRef(false)
+  const handleContentSizeChange = (w: number, h: number) => {
+    scrollBar.handlers.onContentSizeChange(w, h)
+    // contentOffset 只在「布局完成那一刻」应用一次，如果那时内容高度还没算全，
+    // 位置会被夹小。这里拿到真实内容高度后再校一次，保证恢复落点准确且只做一次。
+    if (restoredOffsetRef.current) return
+    restoredOffsetRef.current = true
+    if (initialOffset > 0) flatListRef.current?.scrollToOffset({ offset: initialOffset, animated: false })
+  }
 
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     reportScroll(nativeEvent.contentOffset.y)
@@ -330,6 +407,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
             listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
               scrollBar.handlers.onScroll(e)
               handleScroll(e)
+              // 记住该歌单的滚动位置，下次进来列表首帧就能直接定位
+              if (currentListIdRef.current) lastOffsetCache.set(currentListIdRef.current, e.nativeEvent.contentOffset.y)
             },
           },
         )}
@@ -337,10 +416,14 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         onMomentumScrollEnd={onMomentumScrollEnd}
         scrollEventThrottle={16}
         onLayout={scrollBar.handlers.onLayout}
-        onContentSizeChange={scrollBar.handlers.onContentSizeChange}
+        onContentSizeChange={handleContentSizeChange}
         showsVerticalScrollIndicator={false}
         style={[styles.list, { transform: [{ translateY: bounceY }] }]}
         contentContainerStyle={{ paddingBottom: bottomScrollPadding }}
+        // 首帧直接落在上次浏览的位置，避免先渲染在顶部再跳到目标位置
+        contentOffset={{ x: 0, y: initialOffset }}
+        // 初始渲染窗口也放在同一行，视口里不会出现「没渲染的空洞」
+        initialScrollIndex={initialScrollIndex}
         data={currentList}
         // 钉在顶部的卡片 layout 已滚出视口，必须关掉原生裁剪；
         // 每 cell 只有 1 个插值节点，窗口不必放大，保持常规值最省

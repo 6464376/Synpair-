@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, TouchableOpacity, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
 import ListMenu, { type ListMenuType, type Position } from './ListMenu'
@@ -17,7 +17,10 @@ import { toast, createStyle } from '@/utils/tools'
 import { LIST_IDS, LXM_FILE_EXT_RXP } from '@/config/constant'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
-import { setActiveList } from '@/core/list'
+import { setActiveList, getListMusics } from '@/core/list'
+import { getListPosition } from '@/utils/data'
+import { getCachedListOffset, primeListOffset } from '../MusicList/List'
+import { allMusicList } from '@/utils/listManage'
 import Loading from '@/components/common/Loading'
 import { requestSyncNow } from '@/core/settingPanel'
 import { showAppDialog } from '@/core/appDialog'
@@ -51,6 +54,9 @@ const tileTint = (id: string): TileTint => {
     default: return TINT_USER
   }
 }
+
+/** 已预取过歌曲的歌单 id，避免重复读存储 */
+const prefetchedListIds = new Set<string>()
 
 const PlaylistRow = ({ item, index, active, onPress, onShowMenu }: {
   item: LX.List.MyListInfo
@@ -155,7 +161,16 @@ export default ({ onOpenList, onOpenDownloads }: { onOpenList: () => void, onOpe
 
   const handleToggleList = useCallback((item: LX.List.MyListInfo) => {
     setActiveList(item.id)
-    onOpenList()
+    // 先确保这个歌单的歌曲和上次滚动位置都已经在内存里，再切到详情页。
+    // 歌曲缺了首帧就是空列表；位置缺了首帧只能从顶部渲染，等异步读到位置再跳，
+    // 跳过去那一段还没渲染 —— 两种都表现为「列表整体消失又出现」。读存储只有几十毫秒。
+    const offsetReady = getCachedListOffset(item.id) != null
+      ? Promise.resolve()
+      : getListPosition(item.id).then((offset) => { primeListOffset(item.id, offset) }, () => {})
+    const musicsReady = allMusicList.has(item.id)
+      ? Promise.resolve()
+      : getListMusics(item.id).catch(() => {})
+    void Promise.all([offsetReady, musicsReady]).then(() => { onOpenList() }, () => { onOpenList() })
   }, [onOpenList])
 
   const handleShowMenu = useCallback((item: LX.List.MyListInfo, index: number, position: Position) => {
@@ -167,6 +182,25 @@ export default ({ onOpenList, onOpenDownloads }: { onOpenList: () => void, onOpe
   }, [])
 
   const defaultList = useMemo(() => allList.find(l => l.id === LIST_IDS.DEFAULT), [allList])
+
+  // 预取各歌单的歌曲到内存缓存：点进歌单时首帧就能直接渲染，
+  // 不会再出现「先进去空一下、再刷出列表」的闪屏。
+  useEffect(() => {
+    let cancelled = false
+    void (async() => {
+      for (const item of allList) {
+        if (cancelled) return
+        if (prefetchedListIds.has(item.id)) continue
+        prefetchedListIds.add(item.id)
+        try {
+          await getListMusics(item.id)
+        } catch {
+          prefetchedListIds.delete(item.id)
+        }
+      }
+    })()
+    return () => { cancelled = true }
+  }, [allList])
 
   const handleImportLocal = useCallback(() => {
     if (!defaultList) return

@@ -153,7 +153,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   if (isApple) return <AppleComment componentId={componentId} />
 
   return (
-    <PageContent>
+    <PageContent componentId={componentId}>
       {musicInfo == null
         ? null
         : (

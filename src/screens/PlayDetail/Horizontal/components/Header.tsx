@@ -10,7 +10,6 @@ import { useParallaxColors } from '@/theme/parallaxColors'
 import Text from '@/components/common/Text'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import commonState from '@/store/common/state'
 import CommentBtn from './CommentBtn'
 import Btn from './Btn'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
@@ -31,12 +30,12 @@ const Title = () => {
   )
 }
 
-export default memo(() => {
+export default memo(({ componentId }: { componentId: string }) => {
   const popupRef = useRef<SettingPopupType>(null)
   const c = useParallaxColors()
 
   const back = () => {
-    void pop(commonState.componentIds.playDetail!)
+    void pop(componentId)
   }
   const showSetting = () => {
     popupRef.current?.show()

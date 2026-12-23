@@ -1,7 +1,7 @@
 import commonState from '@/store/common/state'
-import { setNavActiveId } from '@/core/common'
-import { exitApp } from '@/core/common'
+import { setNavActiveId, exitApp } from '@/core/common'
 import { toast } from '@/utils/tools'
+import { isFullscreenLyricBlockingBack } from '@/utils/fullscreenLyricGuard'
 
 /**
  * 全局返回键调度器
@@ -34,6 +34,9 @@ export const registerBackInterceptor = (interceptor: BackInterceptor): (() => vo
 let lastExitPress = 0
 
 export const handleHardwareBack = (): boolean => {
+  // 全屏歌词打开/关闭窗口内，返回键只用于退出全屏，不能穿透让 RNN 把播放详情页 pop 掉
+  if (isFullscreenLyricBlockingBack()) return true
+
   // 1) 页面内拦截器，按优先级从高到低
   const sorted = Array.from(interceptors).sort((a, b) => b.priority - a.priority)
   for (const interceptor of sorted) {

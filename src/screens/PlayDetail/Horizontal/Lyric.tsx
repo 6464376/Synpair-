@@ -277,6 +277,7 @@ export default () => {
         style={styles.container}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}
+        removeClippedSubviews={false}
         ListHeaderComponent={spaceComponent}
         ListFooterComponent={spaceComponent}
         onScrollBeginDrag={handleScrollBeginDrag}
