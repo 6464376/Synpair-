@@ -1,4 +1,5 @@
 import { isInitialized, initial as playerInitial, isEmpty, setPause, setPlay, setResource, setStop, initTrackInfo } from '@/plugins/player'
+import { delayUpdateMusicInfo } from '@/plugins/player/playList'
 import {
   setStatusText,
 } from '@/core/player/playStatus'
@@ -314,6 +315,9 @@ const handlePlay = async() => {
   clearDelayNextTimeout()
   clearLoadTimeout()
 
+  // 切歌时立即把新歌的歌名/封面推到通知栏，不等取流（取流可能要 1~3 秒），
+  // 避免用户在桌面快捷控制栏看到「还停在上一首」的假象。
+  void delayUpdateMusicInfo(playerState.musicInfo)
 
   if (settingState.setting['player.togglePlayMethod'] == 'random' && !playMusicInfo.isTempPlay) addPlayedList(playMusicInfo as LX.Player.PlayMusicInfo)
 

@@ -39,8 +39,8 @@ const delay = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve,
 const shouldSkip = (info: LX.Music.MusicInfo) => info.source == 'local'
 
 const run = async(targets: ListItem[], myToken: number) => {
-  // 等当前歌曲的取流先走完，再悄悄预热后面的
-  await delay(1800)
+  // 给当前歌曲取流留一个短暂窗口，然后立即开始预热，别让切歌后的下一首还要现场取流
+  await delay(900)
   for (const item of targets) {
     if (myToken !== token) return
     const info = infoOf(item)
@@ -62,7 +62,7 @@ const run = async(targets: ListItem[], myToken: number) => {
     } catch (err: any) {
       log.playerWarn(`预加载音频地址失败：${info.name} ${err?.message ?? err}`)
     }
-    await delay(600)
+    await delay(300)
   }
 }
 

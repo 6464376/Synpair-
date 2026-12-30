@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   Easing,
@@ -25,7 +25,7 @@ const REVEAL_DELAY = 150
 // 整屏淡出时长
 const FADE = 520
 
-// slogan 垂直位置：距底部百分比（由设置项精确控制，默认 8）
+// slogan 垂直位置：距底部百分比（由设置项精确控制，默认 25）
 const BOTTOM_MIN = 0
 const BOTTOM_MAX = 60
 // slogan 速度：设置项存百分比（100 = 1.0×），换算成 0.5×~2× 的倍率
@@ -43,12 +43,11 @@ const speedFromSetting = (raw: unknown) => {
 const SPLASH_BG = '#EEF3FC'
 
 /**
- * slogan 打字机效果 —— 与「设置 → 开屏文案」里的预览完全一致：
- * 整段文字从空串开始，按固定间隔逐字追加（setText(target.slice(0, cursor))），
- * 末尾跟一个闪烁的光标「|」，打完停留后收尾。
- *
- * 之前用的是「每个字一个 Animated.Text + spring 盖章」的做法，字是「蹦」出来的，
- * 和预览的匀速打字机不一致；这里改回预览同款逻辑，保证开屏所见即预览所得。
+ * slogan 打字机效果：
+ * 一个原生驱动的总进度（master 0→1）按固定节奏匀速推进，每个字符/光标的位置
+ * 通过 master.interpolate 做「阶梯式」切换——字符到点瞬间出现（不是淡入），
+ * 光标紧跟在最后一个已打出的字后面闪烁。整段动画跑在原生线程，JS 只在启动时
+ * 编排一次，冷启动 JS 忙也不会卡顿或「一块一块」蹦字。
  */
 const Slogan = memo(({ slogan, startDelay, interval }: {
   slogan: string
@@ -56,69 +55,80 @@ const Slogan = memo(({ slogan, startDelay, interval }: {
   interval: number
 }) => {
   const chars = useMemo(() => Array.from(slogan), [slogan])
-  const [count, setCount] = useState(0)
-  const caretOpacity = useRef(new Animated.Value(1)).current
+  const master = useRef(new Animated.Value(0)).current
+  const blink = useRef(new Animated.Value(1)).current
+
+  const { charOpacities, caretOpacities } = useMemo(() => {
+    const n = chars.length
+    if (!n) return { charOpacities: [], caretOpacities: [] }
+    const eps = 0.0001
+    // 第 i 个字在 master = i / n 处出现
+    const charOpacities = chars.map((_, i) => {
+      const r = i / n
+      return master.interpolate({
+        inputRange: [r, r + eps],
+        outputRange: [0, 1],
+        extrapolate: 'clamp',
+      })
+    })
+    // 光标 i 位于第 i 个字后面：从第 i 个字出现时显示，到第 i+1 个字出现时切走
+    const caretOpacities = chars.map((_, i) => {
+      const r = i / n
+      if (i === n - 1) {
+        return master.interpolate({
+          inputRange: [r, r + eps],
+          outputRange: [0, 1],
+          extrapolate: 'clamp',
+        })
+      }
+      const next = (i + 1) / n
+      return master.interpolate({
+        inputRange: [r, r + eps, next, next + eps],
+        outputRange: [0, 1, 1, 0],
+        extrapolate: 'clamp',
+      })
+    })
+    return { charOpacities, caretOpacities }
+  }, [chars, master])
 
   useEffect(() => {
     if (!chars.length) return
-    setCount(0)
+    master.setValue(0)
+    blink.setValue(1)
 
-    // 光标闪烁：原生驱动循环，打字期间持续闪，打完收起
-    const blink = Animated.loop(Animated.sequence([
-      Animated.timing(caretOpacity, { toValue: 0.12, duration: 420, useNativeDriver: true }),
-      Animated.timing(caretOpacity, { toValue: 1, duration: 420, useNativeDriver: true }),
+    const typing = Animated.timing(master, {
+      toValue: 1,
+      duration: Math.max(1, chars.length * interval),
+      easing: Easing.linear,
+      delay: startDelay,
+      useNativeDriver: true,
+    })
+    typing.start()
+
+    const blinkLoop = Animated.loop(Animated.sequence([
+      Animated.timing(blink, { toValue: 0.15, duration: 430, useNativeDriver: true }),
+      Animated.timing(blink, { toValue: 1, duration: 430, useNativeDriver: true }),
     ]))
-    blink.start()
-
-    // 逐字浮现：用 requestAnimationFrame 按「已用时间」计算应显示的字数，
-    // 而不是 setInterval 累加计数器。这样即使某一帧被阻塞，恢复后也只会
-    // 显示到「正确时间点应到的字数」，不会把积压的多次回调一次性补齐，
-    // 从而避免「一块一块」蹦字。
-    let raf: number | null = null
-    let lastCount = 0
-    let finished = false
-    const startAt = Date.now() + startDelay
-
-    const tick = () => {
-      if (finished) return
-      const elapsed = Date.now() - startAt
-      if (elapsed < 0) {
-        raf = requestAnimationFrame(tick)
-        return
-      }
-      const next = Math.min(chars.length, Math.floor(elapsed / interval) + 1)
-      if (next !== lastCount) {
-        lastCount = next
-        setCount(next)
-      }
-      if (next >= chars.length) {
-        finished = true
-        blink.stop()
-        Animated.timing(caretOpacity, { toValue: 0, duration: 180, useNativeDriver: true }).start()
-        return
-      }
-      raf = requestAnimationFrame(tick)
-    }
-
-    const delay = setTimeout(() => {
-      raf = requestAnimationFrame(tick)
-    }, startDelay)
+    blinkLoop.start()
 
     return () => {
-      clearTimeout(delay)
-      if (raf != null) cancelAnimationFrame(raf)
-      blink.stop()
+      typing.stop()
+      blinkLoop.stop()
     }
-  }, [chars, caretOpacity, startDelay, interval])
-
-  const visible = chars.slice(0, count).join('')
+  }, [chars, master, blink, startDelay, interval])
 
   return (
     <View style={styles.sloganWrap} pointerEvents="none">
-      <Text style={styles.sloganText}>
-        {visible}
-        <Animated.Text style={[styles.sloganCaret, { opacity: caretOpacity }]}>|</Animated.Text>
-      </Text>
+      {chars.map((ch, i) => (
+        <Fragment key={i}>
+          <Animated.Text style={[styles.sloganText, { opacity: charOpacities[i] }]}>
+            {ch}
+          </Animated.Text>
+          <Animated.View style={[styles.caretSlot, { opacity: caretOpacities[i] }]}>
+            <Animated.View style={[styles.caretBar, { opacity: blink }]} />
+          </Animated.View>
+        </Fragment>
+      ))}
     </View>
   )
 })
@@ -157,11 +167,11 @@ export default memo(({ componentId }: { componentId?: string }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 底部位置：优先取持久化值，异常值回退默认 8
+  // 底部位置：优先取持久化值，异常值回退默认 25
   const bottom = useMemo(() => {
     const n = Number(savedBottom)
     if (Number.isFinite(n)) return Math.min(BOTTOM_MAX, Math.max(BOTTOM_MIN, n))
-    return 8
+    return 25
   }, [savedBottom])
 
   const opacity = useRef(new Animated.Value(1)).current
@@ -330,10 +340,18 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlign: 'center',
   },
-  sloganCaret: {
-    fontSize: 13,
-    lineHeight: 22,
-    color: 'rgba(90, 70, 110, 0.55)',
-    includeFontPadding: false,
+  caretSlot: {
+    width: 0,
+    height: 22,
+    justifyContent: 'center',
+  },
+  caretBar: {
+    position: 'absolute',
+    left: 0,
+    top: 4,
+    width: 1.5,
+    height: 14,
+    borderRadius: 1,
+    backgroundColor: 'rgba(90, 70, 110, 0.55)',
   },
 })

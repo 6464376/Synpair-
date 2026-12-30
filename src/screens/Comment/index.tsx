@@ -143,8 +143,9 @@ export default memo(({ componentId }: { componentId: string }) => {
   }
 
   // 当前选中来源对应的歌曲信息（默认正在播放的音源）
+  // local 歌曲外层已走「不支持评论」分支，这里返回 null 仅作类型占位，不会真正渲染
   const activeMusicInfo = useMemo(() => {
-    if (!musicInfo || musicInfo.source == 'local') return musicInfo as LX.Music.MusicInfoOnline
+    if (!musicInfo || musicInfo.source == 'local') return null
     return (commentSources.find(s => s.source === activeSource) ?? commentSources[0])?.musicInfo ??
       (musicInfo as LX.Music.MusicInfoOnline)
   }, [musicInfo, commentSources, activeSource])
@@ -248,10 +249,10 @@ export default memo(({ componentId }: { componentId: string }) => {
                       style={styles.pagerView}
                     >
                       <View collapsable={false} style={styles.pageStyle}>
-                        <HotCommentPage activeId={activeId} musicInfo={activeMusicInfo} onUpdateTotal={setHotTotal} />
+                        <HotCommentPage activeId={activeId} musicInfo={activeMusicInfo!} onUpdateTotal={setHotTotal} />
                       </View>
                       <View collapsable={false} style={styles.pageStyle}>
-                        <NewCommentPage activeId={activeId} musicInfo={activeMusicInfo} onUpdateTotal={setNewTotal} />
+                        <NewCommentPage activeId={activeId} musicInfo={activeMusicInfo!} onUpdateTotal={setNewTotal} />
                       </View>
                     </PagerView>
                     <View style={[styles.inputBar, { borderTopColor: c.separator }]}>

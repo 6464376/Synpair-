@@ -12,6 +12,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -31,10 +32,18 @@ import androidx.media3.common.util.UnstableApi;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.RequestManager;
+import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.load.model.GlideUrl;
+import com.bumptech.glide.load.model.LazyHeaders;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.RequestOptions;
 import com.bumptech.glide.request.target.CustomTarget;
+import com.bumptech.glide.request.target.Target;
 import com.bumptech.glide.request.transition.Transition;
 import com.facebook.react.views.imagehelper.ResourceDrawableIdHelper;
 import com.guichaguri.trackplayer.R;
+import com.guichaguri.trackplayer.service.MediaControlLogger;
 import com.guichaguri.trackplayer.service.MusicManager;
 import com.guichaguri.trackplayer.service.MusicService;
 import com.guichaguri.trackplayer.service.Utils;
@@ -65,6 +74,7 @@ public class MetadataManager {
     private MediaMetadataCompat.Builder prevMetadata = null;
     private Uri prevArtwork = null;
     private Bitmap prevArtResource = null;
+    private int artworkColor = NotificationCompat.COLOR_DEFAULT;
 
     private Action previousAction, rewindAction, playAction, pauseAction, stopAction, forwardAction, nextAction;
 
@@ -170,8 +180,11 @@ public class MetadataManager {
             lockLyricAction = createCustomAction("lockLyric", ACTION_CUSTOM_LOCK_LYRIC, R.drawable.ic_tw_lock, "锁定歌词");
         }
 
-        // Update the color
-        builder.setColor(Utils.getInt(options, "color", NotificationCompat.COLOR_DEFAULT));
+        // Update the color（没显式传 color 时保留封面取色，避免改通知按钮后背景色丢失）
+        if (options.containsKey("color")) {
+            artworkColor = Utils.getInt(options, "color", NotificationCompat.COLOR_DEFAULT);
+            builder.setColor(artworkColor);
+        }
 
         // Update the icon
         builder.setSmallIcon(getIcon(options, "icon", R.drawable.play));
@@ -224,11 +237,64 @@ public class MetadataManager {
 
         MediaMetadataCompat.Builder metadata = track.toMediaMetadata();
 
-        metadata.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap);
-        builder.setLargeIcon(bitmap);
+        applyArtwork(metadata, bitmap);
 
         session.setMetadata(metadata.build());
         updateNotification();
+    }
+
+    /**
+     * 把封面写入所有系统会读取的元数据字段：
+     * - 不同 Android 版本 / 厂商 SystemUI 读取的 key 不一样（ART / ALBUM_ART / DISPLAY_ICON），
+     *   只写 ALBUM_ART 会导致部分机型控制栏拿不到封面，背景保持系统黑色。
+     * - 同时用封面主色给通知着色（Android 12 及以下 / 部分厂商 ROM 靠 colorized + color 显示背景）。
+     */
+    private void applyArtwork(MediaMetadataCompat.Builder metadata, Bitmap bitmap) {
+        metadata.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap);
+        metadata.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, bitmap);
+        metadata.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bitmap);
+
+        builder.setLargeIcon(bitmap);
+        artworkColor = extractArtworkColor(bitmap);
+        builder.setColor(artworkColor);
+        builder.setColorized(true);
+    }
+
+    private void clearArtwork() {
+        builder.setLargeIcon((Bitmap) null);
+        artworkColor = NotificationCompat.COLOR_DEFAULT;
+        builder.setColor(NotificationCompat.COLOR_DEFAULT);
+        builder.setColorized(false);
+    }
+
+    /** 取封面平均色并压到偏深的中等明度，保证通知栏白色文字/按钮可读 */
+    private static int extractArtworkColor(Bitmap bitmap) {
+        int width = bitmap.getWidth();
+        int height = bitmap.getHeight();
+        if (width <= 0 || height <= 0) return NotificationCompat.COLOR_DEFAULT;
+
+        int stepX = Math.max(1, width / 24);
+        int stepY = Math.max(1, height / 24);
+        long r = 0, g = 0, b = 0;
+        long count = 0;
+        for (int y = stepY / 2; y < height; y += stepY) {
+            for (int x = stepX / 2; x < width; x += stepX) {
+                int pixel = bitmap.getPixel(x, y);
+                if (Color.alpha(pixel) < 128) continue;
+                r += Color.red(pixel);
+                g += Color.green(pixel);
+                b += Color.blue(pixel);
+                count++;
+            }
+        }
+        if (count == 0) return NotificationCompat.COLOR_DEFAULT;
+
+        float[] hsv = new float[3];
+        Color.RGBToHSV((int) (r / count), (int) (g / count), (int) (b / count), hsv);
+        // 灰度封面也给一点饱和度，避免变成系统灰黑
+        hsv[1] = Math.max(hsv[1], 0.45f);
+        hsv[2] = Math.max(0.28f, Math.min(hsv[2], 0.55f));
+        return Color.HSVToColor(hsv);
     }
 
     public void updateTitles(Bundle data) {
@@ -257,35 +323,79 @@ public class MetadataManager {
         MediaMetadataCompat.Builder metadata = track.toMediaMetadata();
         prevMetadata = metadata;
 
+        // 把封面 URI 也补齐到各字段，部分系统会直接按 URI 自己加载封面
+        if (track.artwork != null) {
+            String artworkUri = track.artwork.toString();
+            metadata.putString(MediaMetadataCompat.METADATA_KEY_ART_URI, artworkUri);
+            metadata.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, artworkUri);
+            metadata.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, artworkUri);
+        }
+
         RequestManager rm = Glide.with(service.getApplicationContext());
         if(artworkTarget != null) rm.clear(artworkTarget);
 
         if(track.artwork == null) {
             prevArtwork = null;
             prevArtResource = null;
-            builder.setLargeIcon((Bitmap) null);
+            clearArtwork();
         } else if (track.artwork.equals(prevArtwork) && prevArtResource != null) {
-            metadata.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, prevArtResource);
-            builder.setLargeIcon(prevArtResource);
+            applyArtwork(metadata, prevArtResource);
         } else {
-            prevArtwork = track.artwork;
+            final Uri targetArtwork = track.artwork;
+            prevArtwork = targetArtwork;
             prevArtResource = null;
+            MediaControlLogger.info(service, "开始加载封面：" + targetArtwork);
+
+            // 部分封面 CDN 会拒绝没有浏览器 UA 的请求，这里显式带上，避免有些机型/网络拿不到封面
+            Object artworkModel = targetArtwork;
+            String scheme = targetArtwork.getScheme();
+            if (scheme != null && (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
+                artworkModel = new GlideUrl(targetArtwork.toString(), new LazyHeaders.Builder()
+                        .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                        .addHeader("Accept", "image/*,*/*;q=0.8")
+                        .build());
+            }
 
             artworkTarget = rm.asBitmap()
-                .load(track.artwork)
-                .override(512, 512)
+                .load(artworkModel)
+                .apply(RequestOptions.timeoutOf(15000))
+                .override(256, 256)
                 .centerCrop()
+                .addListener(new RequestListener<Bitmap>() {
+                    @Override
+                    public boolean onLoadFailed(@Nullable GlideException e, Object model, Target<Bitmap> target, boolean isFirstResource) {
+                        MediaControlLogger.warn(service, "封面加载失败：" + targetArtwork
+                                + (e == null ? "" : "，" + e.getMessage()));
+                        return false;
+                    }
+
+                    @Override
+                    public boolean onResourceReady(Bitmap resource, Object model, Target<Bitmap> target, DataSource dataSource, boolean isFirstResource) {
+                        return false;
+                    }
+                })
                 .into(new CustomTarget<Bitmap>() {
                     @Override
                     public void onResourceReady(@NonNull Bitmap resource, Transition<? super Bitmap> transition) {
+                        // 快速切歌时旧请求的延迟回调不能覆盖新歌封面
+                        if (!targetArtwork.equals(prevArtwork)) return;
                         prevArtResource = resource;
 
-                        metadata.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, resource);
-                        builder.setLargeIcon(resource);
+                        applyArtwork(metadata, resource);
+                        MediaControlLogger.info(service, "封面已加载：" + resource.getWidth() + "x" + resource.getHeight()
+                                + "，通知背景色=#" + Integer.toHexString(artworkColor));
 
-                        session.setMetadata(metadata.build());
-                        updateNotification();
+                        // 重新同步 session + playbackState + 通知：部分机型（如荣耀）只在播放状态变化时刷新媒体卡片
+                        updatePlayback(playback, isPlaying);
                         artworkTarget = null;
+                    }
+
+                    @Override
+                    public void onLoadFailed(@Nullable Drawable errorDrawable) {
+                        if (!targetArtwork.equals(prevArtwork)) return;
+                        artworkTarget = null;
+                        clearArtwork();
+                        updateNotification();
                     }
 
                     @Override

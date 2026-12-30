@@ -7,6 +7,7 @@ import { getViewPrevState } from '@/utils/data'
 import { bootLog } from '@/utils/bootLog'
 import { getDislikeInfo, setDislikeInfo } from '@/core/dislikeList'
 import { restore as restorePlayStat } from '@/store/playStat/action'
+import { initIpLocation } from '@/core/ipLocation'
 import { initPlayHistory } from '@/core/playHistory'
 import { getData } from '@/plugins/storage'
 import { storageDataPrefix } from '@/config/constant'
@@ -37,6 +38,8 @@ export default async(appSetting: LX.AppSetting) => {
   // 加载听歌统计数据（定制版 Synpair 功能）
   const playStat = await getData<LX.PlayStat.PlayStatState>(storageDataPrefix.playStat).catch(() => null)
   if (playStat) restorePlayStat(playStat)
+  // 异步反查 IP 归属地，供年度报告展示听歌城市（不阻塞启动）
+  void initIpLocation()
   // 加载最近播放记录（定制版：现在就想听页面的「最近播放」）
   await initPlayHistory().catch(() => {})
   bootLog('User list inited.')

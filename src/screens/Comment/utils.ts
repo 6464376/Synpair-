@@ -1,4 +1,4 @@
-import { toOldMusicInfo } from '@/utils'
+import { toNewMusicInfo, toOldMusicInfo } from '@/utils'
 import music, { findMusic, hasCapability } from '@/utils/musicSdk'
 
 export interface Comment {
@@ -80,7 +80,10 @@ export const getCommentSources = async(musicInfo: LX.Music.MusicInfoOnline): Pro
       // 直接从这里排除，避免切换后白屏/报错。
       if (!hasCapability(m.source, 'comment')) continue
       if (result.some(x => x.source == m.source)) continue
-      result.push({ source: m.source, musicInfo: m })
+      // findMusic 返回的是各音源 musicSearch 的旧格式数据（只有 songmid，没有 meta）。
+      // 评论组件会调用 toOldMusicInfo() 读 meta.songId，旧格式会读到 undefined 导致切换后评论加载失败，
+      // 这里统一转成新格式再返回。
+      result.push({ source: m.source, musicInfo: toNewMusicInfo(m) as LX.Music.MusicInfoOnline })
     }
   } catch (err) {
     console.log('comment sources find failed', err)

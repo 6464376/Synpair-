@@ -22,4 +22,7 @@
 
   <!-- 下载的音频文件目录：让「已下载歌曲」里能通过 FileProvider 授权给系统播放器/文件管理器打开单个文件 -->
   <external-path name="download_music" path="Download/Synpair/music" />
+  <!-- 听歌报告导出的图片：分享到 QQ/微信/抖音等应用时通过 FileProvider 授权 -->
+  <external-path name="download_share" path="Download/Synpair/share" />
+  <external-files-path name="external_share" path="share" />
 </paths>

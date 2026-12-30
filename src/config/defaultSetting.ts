@@ -1,5 +1,5 @@
 const defaultSetting: LX.AppSetting = {
-  version: '2.7',
+  version: '2.8',
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
@@ -11,7 +11,7 @@ const defaultSetting: LX.AppSetting = {
   'common.autoHidePlayBar': true,
   'common.playBarStyle': 'card',
   'common.playBarBottomGap': 0,
-  'common.glassBlur': 'frosted',
+  'common.glassBlur': 'blur',
   'common.glassBlurStrength': 65,
   'common.drawerLayoutPosition': 'left',
   'common.homePageScroll': true,
@@ -22,7 +22,7 @@ const defaultSetting: LX.AppSetting = {
   'common.alwaysKeepStatusbarHeight': false,
   'common.splashSlogans': [],
   'common.showSplashSlogan': true,
-  'common.splashSloganBottom': 8,
+  'common.splashSloganBottom': 25,
   'common.splashSloganSpeed': 100,
   'common.splashSloganBgImage': '',
   // 通知栏媒体卡的按钮（顺序即显示顺序）
@@ -78,7 +78,7 @@ const defaultSetting: LX.AppSetting = {
   // 'playDetail.isZoomActiveLrc': false,
   // 'playDetail.isShowLyricProgressSetting': false,
   'player.isZoomActiveLrc': true,
-  'playDetail.style.align': 'left',
+  'playDetail.style.align': 'center',
   'playDetail.vertical.style.lrcFontSize': 210,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': false,
@@ -111,6 +111,10 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.lyricBackgroundVideoLandscape': '',
   // 全屏歌词横屏显示开关（默认关闭）
   'playDetail.lyricLandscape': false,
+  // 全屏歌词展示区域：full 全屏 / top 上半屏 / center 中间半屏 / bottom 下半屏
+  'playDetail.lyricDisplayArea': 'full',
+  // 全屏歌词当前行锚定位置（0~1，当前行固定在屏幕高度的百分比位置，默认 0.42 居中偏上）
+  'playDetail.lyricAnchorPosition': 0.42,
 
   'desktopLyric.enable': false,
   'desktopLyric.isLock': false,
@@ -157,8 +161,8 @@ const defaultSetting: LX.AppSetting = {
   'ui.style': 'synpair',
 
   // 'theme.id': 'blue_plus',
-  'theme.id': 'green',
-  'theme.lightId': 'green',
+  'theme.id': 'red',
+  'theme.lightId': 'red',
   'theme.darkId': 'black',
   'theme.hideBgDark': false,
   'theme.dynamicBg': false,

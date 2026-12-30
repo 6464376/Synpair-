@@ -11,6 +11,7 @@ import initCommonState from './common'
 import { initDeeplink } from './deeplink'
 import { setApiSource } from '@/core/apiSource'
 import { autoCheckUserApiUpdates } from '@/core/userApi'
+import { installBuiltinSources } from '@/core/builtinSource'
 import { autoCheckPlaylists } from '@/core/playlistSync'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
@@ -62,6 +63,11 @@ export default async() => {
   setTimeout(() => {
     void autoCheckUserApiUpdates()
   }, 6000)
+
+  // 内置音源：首次启动自动导入，同样等网络空闲再跑
+  setTimeout(() => {
+    void installBuiltinSources()
+  }, 3000)
 
   registerPlaybackService()
   bootLog('Playback Service Registered.')

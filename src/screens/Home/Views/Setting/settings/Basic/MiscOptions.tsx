@@ -122,7 +122,7 @@ export const GlassBlurMode = memo(() => {
           { value: 'blur', label: t('setting_basic_glass_blur_blur') },
           { value: 'frosted', label: t('setting_basic_glass_blur_frosted') },
         ]}
-        value={String(val ?? 'frosted')}
+        value={String(val ?? 'blur')}
         onChange={v => { updateSetting({ 'common.glassBlur': v as any }) }}
         style={styles.chips}
       />

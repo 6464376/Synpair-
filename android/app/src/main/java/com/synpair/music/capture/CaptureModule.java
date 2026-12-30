@@ -1,5 +1,7 @@
 package com.synpair.music.capture;
 
+import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -8,7 +10,11 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
+
+import androidx.core.content.FileProvider;
 
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -31,7 +37,7 @@ import java.util.Locale;
 public class CaptureModule extends ReactContextBaseJavaModule {
 
   private static final int WIDTH = 1080;
-  private static final int HEIGHT = 1620;
+  private static final int HEIGHT = 1800;
   private static final int PADDING = 80;
 
   CaptureModule(ReactApplicationContext context) {
@@ -53,24 +59,69 @@ public class CaptureModule extends ReactContextBaseJavaModule {
     }
   }
 
+  /** 把已导出的报告图片交给系统分享面板，可选择 QQ / 微信 / 抖音等已安装应用 */
+  @ReactMethod
+  public void shareImage(String filePath, String title, Promise promise) {
+    try {
+      File file = new File(filePath);
+      if (!file.exists()) {
+        promise.reject("SHARE_FAILED", "分享的图片不存在");
+        return;
+      }
+      Uri uri;
+      if (Build.VERSION.SDK_INT >= 24) {
+        String authority = getReactApplicationContext().getApplicationInfo().packageName + ".provider";
+        uri = FileProvider.getUriForFile(getReactApplicationContext(), authority, file);
+      } else {
+        uri = Uri.fromFile(file);
+      }
+      Intent intent = new Intent(Intent.ACTION_SEND);
+      intent.setType("image/png");
+      intent.putExtra(Intent.EXTRA_STREAM, uri);
+      if (title != null && !title.isEmpty()) {
+        intent.putExtra(Intent.EXTRA_SUBJECT, title);
+        intent.putExtra(Intent.EXTRA_TITLE, title);
+      }
+      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      Intent chooser = Intent.createChooser(intent, "分享听歌报告");
+      chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      Activity activity = getCurrentActivity();
+      if (activity != null) {
+        activity.startActivity(chooser);
+      } else {
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getReactApplicationContext().startActivity(chooser);
+      }
+      promise.resolve(true);
+    } catch (Throwable err) {
+      promise.reject("SHARE_FAILED", err.getMessage() == null ? "分享失败" : err.getMessage());
+    }
+  }
+
   private String draw(ReadableMap data) throws Exception {
     Bitmap bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
     Canvas canvas = new Canvas(bitmap);
 
     int accent = parseColor(data.hasKey("accent") ? data.getString("accent") : null, 0xFFA899FF);
 
-    // 背景：深蓝渐变
+    // 背景：深蓝渐变 + 底部轻微提亮，层次更丰富
     Paint bg = new Paint();
-    bg.setShader(new LinearGradient(0, 0, WIDTH, HEIGHT,
-      0xFF0F1424, 0xFF1D2547, Shader.TileMode.CLAMP));
+    bg.setShader(new LinearGradient(0, 0, 0, HEIGHT,
+      new int[]{0xFF0B1020, 0xFF161C33, 0xFF1E2746}, null, Shader.TileMode.CLAMP));
     canvas.drawRect(0, 0, WIDTH, HEIGHT, bg);
 
-    // 右上角一团强调色光晕
+    // 右上角一团强调色光晕 + 左下角淡光晕，制造景深
     Paint glow = new Paint();
     glow.setColor(accent);
-    glow.setAlpha(38);
+    glow.setAlpha(42);
     glow.setMaskFilter(new android.graphics.BlurMaskFilter(180, android.graphics.BlurMaskFilter.Blur.NORMAL));
     canvas.drawCircle(WIDTH - 120, 120, 320, glow);
+
+    Paint glow2 = new Paint();
+    glow2.setColor(accent);
+    glow2.setAlpha(20);
+    glow2.setMaskFilter(new android.graphics.BlurMaskFilter(220, android.graphics.BlurMaskFilter.Blur.NORMAL));
+    canvas.drawCircle(60, HEIGHT - 200, 340, glow2);
 
     Paint paint = new Paint();
     paint.setAntiAlias(true);
@@ -96,6 +147,7 @@ public class CaptureModule extends ReactContextBaseJavaModule {
     int y = 620;
     y = drawSongList(canvas, paint, data, accent, y);
     y = drawArtistList(canvas, paint, data, accent, y + 10);
+    y = drawCityList(canvas, paint, data, accent, y + 10);
     drawHours(canvas, paint, data, accent, Math.min(y + 20, HEIGHT - 260));
 
     text(canvas, paint, "Synpair · 听歌报告", PADDING, HEIGHT - 70, 26, 0xFF6D7896, false);
@@ -165,6 +217,52 @@ public class CaptureModule extends ReactContextBaseJavaModule {
       y += 62;
     }
     return y;
+  }
+
+  /** 听歌城市：横向胶囊标签，最多两行 */
+  private int drawCityList(Canvas canvas, Paint paint, ReadableMap data, int accent, int startY) {
+    ReadableArray cities = data.hasKey("cities") ? data.getArray("cities") : null;
+    int count = cities == null ? 0 : Math.min(cities.size(), 6);
+    if (count == 0) return startY;
+
+    int y = startY;
+    sectionTitle(canvas, paint, "听歌城市", y, accent);
+    y += 56;
+
+    float x = PADDING;
+    float maxX = WIDTH - PADDING;
+    int chipH = 56;
+    int gap = 16;
+    for (int i = 0; i < count; i++) {
+      ReadableMap city = cities.getMap(i);
+      if (city == null) continue;
+      String name = city.hasKey("name") ? city.getString("name") : "";
+      double rawCount = city.hasKey("count") ? city.getDouble("count") : 0;
+      String times = rawCount > 0 ? format(rawCount) : "当前";
+      String label = name + "  " + times;
+
+      Paint measure = new Paint();
+      measure.setAntiAlias(true);
+      measure.setTextSize(26);
+      float textW = measure.measureText(label);
+      float chipW = textW + 56f;
+      if (x + chipW > maxX && x > PADDING) {
+        x = PADDING;
+        y += chipH + gap;
+      }
+
+      Paint chip = new Paint();
+      chip.setAntiAlias(true);
+      chip.setColor(0x1FFFFFFF);
+      canvas.drawRoundRect(new RectF(x, y, x + chipW, y + chipH), chipH / 2f, chipH / 2f, chip);
+
+      text(canvas, paint, name, x + 28, y + 36, 26, 0xFFE4E9F6, true);
+      text(canvas, paint, times, x + 28 + measure.measureText(name + "  "), y + 36, 24, accent, false);
+
+      x += chipW + gap;
+    }
+
+    return y + chipH + 10;
   }
 
   /** 24 小时分布：细柱图，不标每个刻度，只看形状 */

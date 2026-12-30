@@ -13,7 +13,7 @@ import { closeAppDialog, getAppDialogState, subscribeAppDialog, type AppDialogAc
  * 全局对话框宿主（挂载在 Home 根组件里，RN Modal 会覆盖在所有页面之上）
  * 视觉：大圆角玻璃卡 + 品牌色主按钮，彻底摆脱系统原生 Alert 的方角白框。
  */
-const ActionBtn = ({ action, onPress }: { action: AppDialogAction, onPress: () => void }) => {
+const ActionBtn = ({ action, onPress, expand }: { action: AppDialogAction, onPress: () => void, expand: boolean }) => {
   const c = useParallaxColors()
   const isConfirm = action.kind === 'confirm'
   const bg = isConfirm ? (action.danger ? c.red : c.accent) : action.kind === 'cancel' ? c.fill : 'transparent'
@@ -22,6 +22,7 @@ const ActionBtn = ({ action, onPress }: { action: AppDialogAction, onPress: () =
     <TouchableOpacity
       style={[
         styles.btn,
+        expand ? styles.btnExpand : styles.btnBlock,
         { backgroundColor: bg },
         isConfirm ? null : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.glassBorderSoft },
       ]}
@@ -80,6 +81,7 @@ export default () => {
               <ActionBtn
                 key={action.key}
                 action={action}
+                expand={horizontal}
                 onPress={() => { closeAppDialog(action.key) }}
               />
             ))}
@@ -129,12 +131,17 @@ const styles = createStyle({
     gap: 8,
   },
   btn: {
-    flex: 1,
     minHeight: 44,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
+  },
+  btnExpand: {
+    flex: 1,
+  },
+  btnBlock: {
+    alignSelf: 'stretch',
   },
   btnText: {
     fontWeight: '700',

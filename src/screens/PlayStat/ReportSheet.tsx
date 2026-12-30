@@ -1,10 +1,11 @@
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, TouchableOpacity, View } from 'react-native'
 
 import Dialog, { type DialogType } from '@/components/common/Dialog'
 import Text from '@/components/common/Text'
 import { createStyle, toast } from '@/utils/tools'
-import { exportReportImage, isReportImageAvailable } from '@/utils/nativeModules/capture'
+import { exportReportImage, isReportImageAvailable, isReportShareAvailable, shareReportImage } from '@/utils/nativeModules/capture'
+import { getCurrentCity, subscribeCity } from '@/core/ipLocation'
 import {
   getRangeSummary,
   getSongsInRange,
@@ -126,6 +127,7 @@ export default forwardRef<ReportSheetType, {
       artists,
       sources,
       hours: snapshot.hours.slice(),
+      cities: [...(Object.entries(snapshot.cities ?? {}))].sort((a, b) => b[1] - a[1]),
     }
   }, [range])
 
@@ -135,31 +137,55 @@ export default forwardRef<ReportSheetType, {
   const maxSource = Math.max(1, ...report.sources.map(item => item[1]))
   const maxHour = Math.max(1, ...report.hours)
 
-  const [exporting, setExporting] = useState(false)
+  const [currentCity, setCurrentCity] = useState<string | null>(() => getCurrentCity())
+  useEffect(() => subscribeCity(setCurrentCity), [])
+
+  const [exporting, setExporting] = useState<'' | 'save' | 'share'>('')
+  const makePayload = useCallback(() => {
+    const snapshot = getSnapshot()
+    return {
+      title: `听歌报告 · ${RANGE_LABEL[range]}`,
+      subtitle: `${report.plays} 次播放 · ${formatDuration(report.seconds)}`,
+      totalPlays: report.plays,
+      totalSeconds: report.seconds,
+      activeDays: Object.keys(snapshot.days).length,
+      topSongs: songs.map(item => ({ name: item.name, singer: item.singer, count: item.count })),
+      topArtists: report.artists.slice(0, 3).map(([name, count]) => ({ name, count })),
+      cities: report.cities.length
+        ? report.cities.slice(0, 5).map(([name, count]) => ({ name, count }))
+        : (currentCity ? [{ name: currentCity, count: 0 }] : []),
+      hours: report.hours,
+      accent: p.accent,
+      stamp: dayKey(new Date()),
+    }
+  }, [range, report, songs, p.accent, currentCity])
+
   const handleExport = useCallback(async() => {
     if (exporting) return
-    setExporting(true)
+    setExporting('save')
     try {
-      const snapshot = getSnapshot()
-      const path = await exportReportImage({
-        title: `听歌报告 · ${RANGE_LABEL[range]}`,
-        subtitle: `${report.plays} 次播放 · ${formatDuration(report.seconds)}`,
-        totalPlays: report.plays,
-        totalSeconds: report.seconds,
-        activeDays: Object.keys(snapshot.days).length,
-        topSongs: songs.map(item => ({ name: item.name, singer: item.singer, count: item.count })),
-        topArtists: report.artists.slice(0, 3).map(([name, count]) => ({ name, count })),
-        hours: report.hours,
-        accent: p.accent,
-        stamp: dayKey(new Date()),
-      })
+      const path = await exportReportImage(makePayload())
       toast(`已保存到\n${path}`, 'long')
     } catch (err: any) {
       toast(String(err?.message ?? '导出失败'), 'long')
     } finally {
-      setExporting(false)
+      setExporting('')
     }
-  }, [exporting, range, report, songs, p.accent])
+  }, [exporting, makePayload])
+
+  const handleShare = useCallback(async() => {
+    if (exporting) return
+    setExporting('share')
+    try {
+      const payload = makePayload()
+      const path = await exportReportImage(payload)
+      await shareReportImage(path, payload.title)
+    } catch (err: any) {
+      toast(String(err?.message ?? '分享失败'), 'long')
+    } finally {
+      setExporting('')
+    }
+  }, [exporting, makePayload])
 
   return (
     <Dialog ref={dialogRef} title={`听歌报告 · ${RANGE_LABEL[range]}`} height="82%">
@@ -171,12 +197,26 @@ export default forwardRef<ReportSheetType, {
                   style={[styles.exportBtn, { borderColor: p.cardBorder, backgroundColor: p.cardBg }]}
                   activeOpacity={0.7}
                   onPress={() => { void handleExport() }}
-                  disabled={exporting}
+                  disabled={!!exporting}
                 >
-                  {exporting
+                  {exporting === 'save'
                     ? <ActivityIndicator size="small" color={p.accent} />
-                    : <Text size={12} color={p.accent}>导出分享图</Text>}
+                    : <Text size={12} color={p.accent}>保存图片</Text>}
                 </TouchableOpacity>
+                {isReportShareAvailable()
+                  ? (
+                      <TouchableOpacity
+                        style={[styles.exportBtn, { borderColor: p.accent, backgroundColor: p.cardBg }]}
+                        activeOpacity={0.7}
+                        onPress={() => { void handleShare() }}
+                        disabled={!!exporting}
+                      >
+                        {exporting === 'share'
+                          ? <ActivityIndicator size="small" color={p.accent} />
+                          : <Text size={12} color={p.accent}>分享到应用</Text>}
+                      </TouchableOpacity>
+                    )
+                  : null}
               </View>
             )
           : null}
@@ -258,6 +298,34 @@ export default forwardRef<ReportSheetType, {
           : null}
 
         <View style={[styles.block, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]}>
+          <Text size={13} color={p.text} style={styles.blockTitle}>听歌城市</Text>
+          {report.cities.length
+            ? (
+                <View style={styles.cityWrap}>
+                  {report.cities.slice(0, 8).map(([city, count]) => (
+                    <View key={city} style={[styles.cityChip, { backgroundColor: p.ghostBar }]}>
+                      <Text size={11} color={p.text} numberOfLines={1}>{city}</Text>
+                      <Text size={10} color={p.accent}>{count}</Text>
+                    </View>
+                  ))}
+                </View>
+              )
+            : currentCity
+              ? (
+                  <>
+                    <View style={styles.cityWrap}>
+                      <View style={[styles.cityChip, { backgroundColor: p.ghostBar }]}>
+                        <Text size={11} color={p.text} numberOfLines={1}>{currentCity}</Text>
+                        <Text size={10} color={p.accent}>当前</Text>
+                      </View>
+                    </View>
+                    <Text size={10.5} color={p.faint} style={styles.cityHint}>播放歌曲后开始按城市统计次数</Text>
+                  </>
+                )
+              : <Text size={11} color={p.faint}>暂无听歌地点记录，播放歌曲后会自动统计所在城市</Text>}
+        </View>
+
+        <View style={[styles.block, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]}>
           <Text size={13} color={p.text} style={styles.blockTitle}>24 小时分布</Text>
           <View style={styles.hourChart}>
             {report.hours.map((count, hour) => (
@@ -285,7 +353,7 @@ export default forwardRef<ReportSheetType, {
 const styles = createStyle({
   scroll: { flex: 1 },
   content: { paddingHorizontal: 14, paddingBottom: 24 },
-  exportBar: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 2 },
+  exportBar: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 2, gap: 8 },
   exportBtn: {
     minWidth: 92,
     minHeight: 30,
@@ -310,5 +378,16 @@ const styles = createStyle({
   axisRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 },
   hourChart: { flexDirection: 'row', alignItems: 'flex-end', height: 54 },
   hourCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  cityWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  cityHint: { marginTop: 8 },
+  cityChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    maxWidth: '100%',
+  },
   closeRow: { alignItems: 'center', paddingVertical: 18 },
 })

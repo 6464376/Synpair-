@@ -103,6 +103,16 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
     setting['ui.style'] = 'synpair'
   }
 
+  if (setting.version == '2.7') {
+    // 新默认外观：红主题 / 真毛玻璃 / 歌词居中 / 开屏 slogan 距底 25%
+    // 只替换仍是旧默认值的项，避免覆盖用户自己调过的设置
+    if (setting['common.splashSloganBottom'] === 8) setting['common.splashSloganBottom'] = 25
+    if (setting['playDetail.style.align'] === 'left') setting['playDetail.style.align'] = 'center'
+    if (setting['common.glassBlur'] === 'frosted') setting['common.glassBlur'] = 'blur'
+    if (setting['theme.id'] === 'green') setting['theme.id'] = 'red'
+    if (setting['theme.lightId'] === 'green') setting['theme.lightId'] = 'red'
+  }
+
   // 多音源：老版本只有单音源，迁移为「启用列表 = [当前音源]」
   if (!isArray(setting['common.apiSourceList'])) {
     const current = setting['common.apiSource']

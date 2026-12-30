@@ -15,8 +15,11 @@ import { useWindowSize } from '@/utils/hooks'
 import { updateSetting } from '@/core/common'
 import { toImageUri } from '@/utils/fs'
 import { log } from '@/utils/log'
-import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
+import { screenkeepAwake, screenUnkeepAwake, openImageGallery, openVideoGallery } from '@/utils/nativeModules/utils'
 import { setFullscreenLyricActive, markFullscreenLyricClosing } from '@/utils/fullscreenLyricGuard'
+import { toast } from '@/utils/tools'
+import { addBgHistory, makeBgHistoryName } from '@/utils/bgHistory'
+import { showMiniSheet } from '@/core/miniSheet'
 
 /**
  * 全屏歌词覆盖层：
@@ -110,6 +113,106 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
     updateSetting({ 'playDetail.lyricLandscape': !landscape })
   }, [landscape])
 
+  const bgHistory = useSettingValue('theme.bgHistory') ?? []
+
+  /** 当前横竖屏对应的背景存储键 */
+  const imageKey = landscape ? 'playDetail.lyricBackgroundImageLandscape' : 'playDetail.lyricBackgroundImage'
+  const videoKey = landscape ? 'playDetail.lyricBackgroundVideoLandscape' : 'playDetail.lyricBackgroundVideo'
+
+  /** 背景快捷键：一键从相册选图 / 选视频 / 移除，直接在当前全屏歌词里完成，不用去设置页 */
+  const handleBackgroundShortcut = useCallback(() => {
+    const orientation = landscape ? '横屏' : '竖屏'
+    const hasBg = !!(customBgImage || customBgVideo)
+    void showMiniSheet({
+      title: `全屏歌词背景（${orientation}）`,
+      items: [
+        { key: 'image', label: '从相册选择图片', icon: 'album' },
+        { key: 'video', label: '从系统选择视频', icon: 'play' },
+        ...(hasBg ? [{ key: 'clear', label: '移除背景', icon: 'close', danger: true }] : []),
+      ],
+    }).then(key => {
+      if (key === 'image') void pickBgImage()
+      else if (key === 'video') void pickBgVideo()
+      else if (key === 'clear') clearBg()
+    })
+  }, [landscape, customBgImage, customBgVideo])
+
+  const pickBgImage = useCallback(async() => {
+    const destName = landscape ? 'fullscreen_lyric_bg_landscape.jpg' : 'fullscreen_lyric_bg.jpg'
+    const path = await openImageGallery(destName)
+    if (!path) {
+      toast('选择图片失败，请重试')
+      return
+    }
+    updateSetting({ [imageKey]: path, [videoKey]: '' })
+    updateSetting({ 'theme.bgHistory': addBgHistory(bgHistory, { name: makeBgHistoryName(bgHistory, 'image'), path, kind: 'image' }) })
+  }, [landscape, imageKey, videoKey, bgHistory])
+
+  const pickBgVideo = useCallback(async() => {
+    const destName = landscape ? 'fullscreen_lyric_bg_video_landscape' : 'fullscreen_lyric_bg_video_portrait'
+    const path = await openVideoGallery(destName)
+    if (!path) {
+      toast('选择视频失败，请重试')
+      return
+    }
+    updateSetting({ [videoKey]: path, [imageKey]: '' })
+    updateSetting({ 'theme.bgHistory': addBgHistory(bgHistory, { name: makeBgHistoryName(bgHistory, 'video'), path, kind: 'video' }) })
+  }, [landscape, imageKey, videoKey, bgHistory])
+
+  const clearBg = useCallback(() => {
+    updateSetting({ [imageKey]: '', [videoKey]: '' })
+    toast('已移除全屏歌词背景')
+  }, [imageKey, videoKey])
+
+  const lrcFontSize = useSettingValue('playDetail.vertical.style.lrcFontSize') ?? 210
+  const lyricDisplayArea = useSettingValue('playDetail.lyricDisplayArea') ?? 'full'
+  // 横屏时旋转后的可用高度不适合再做区域限制，统一铺满
+  const effectiveArea = landscape ? 'full' : lyricDisplayArea
+  const halfHeight = Math.round(windowSize.height / 2)
+  const lyricAreaStyle = effectiveArea === 'top'
+    ? {
+        position: 'absolute' as const,
+        left: 0,
+        right: 0,
+        top: statusBarHeight + 6,
+        height: Math.max(160, halfHeight - statusBarHeight - 6),
+      }
+    : effectiveArea === 'bottom'
+      ? { position: 'absolute' as const, left: 0, right: 0, bottom: 0, height: halfHeight }
+      : effectiveArea === 'center'
+        ? {
+            position: 'absolute' as const,
+            left: 0,
+            right: 0,
+            top: Math.round((windowSize.height - halfHeight) / 2),
+            height: halfHeight,
+          }
+        : { flex: 1, paddingTop: statusBarHeight + 6 }
+
+  /** 歌词设置快捷键：字号（影响一屏展示歌词数量）与歌词展示区域（全屏/上半屏/中间/下半屏） */
+  const handleLyricShortcut = useCallback(() => {
+    void showMiniSheet({
+      title: '全屏歌词设置',
+      items: [
+        { key: 'size-s', label: '字号 小', icon: 'minus-box', active: lrcFontSize < 190 },
+        { key: 'size-m', label: '字号 标准', icon: 'lyric-on', active: lrcFontSize >= 190 && lrcFontSize < 230 },
+        { key: 'size-l', label: '字号 大', icon: 'add-music', active: lrcFontSize >= 230 },
+        { key: 'area-full', label: '显示区域 全屏', active: lyricDisplayArea === 'full' },
+        { key: 'area-top', label: '显示区域 上半屏', active: lyricDisplayArea === 'top' },
+        { key: 'area-center', label: '显示区域 中间半屏', active: lyricDisplayArea === 'center' },
+        { key: 'area-bottom', label: '显示区域 下半屏', active: lyricDisplayArea === 'bottom' },
+      ],
+    }).then(key => {
+      if (key === 'size-s') updateSetting({ 'playDetail.vertical.style.lrcFontSize': 175 })
+      else if (key === 'size-m') updateSetting({ 'playDetail.vertical.style.lrcFontSize': 210 })
+      else if (key === 'size-l') updateSetting({ 'playDetail.vertical.style.lrcFontSize': 250 })
+      else if (key === 'area-full') updateSetting({ 'playDetail.lyricDisplayArea': 'full' })
+      else if (key === 'area-top') updateSetting({ 'playDetail.lyricDisplayArea': 'top' })
+      else if (key === 'area-center') updateSetting({ 'playDetail.lyricDisplayArea': 'center' })
+      else if (key === 'area-bottom') updateSetting({ 'playDetail.lyricDisplayArea': 'bottom' })
+    })
+  }, [lrcFontSize, lyricDisplayArea])
+
   const body = (
     <>
       {/* 背景优先级：背景视频 > 自定义背景图 > 封面/主题背景。
@@ -126,9 +229,9 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
       ) : (
         <CoverBackground mode={bgMode === 'none' ? 'none' : bgMode} />
       )}
-      {/* 歌词铺满整屏（可正常滚动）；点歌词区域唤出顶部按钮 */}
+      {/* 歌词展示区域（全屏 / 上半屏 / 中间半屏 / 下半屏）；点歌词区域唤出顶部按钮 */}
       <View
-        style={[styles.lyric, { paddingTop: statusBarHeight + 6 }]}
+        style={lyricAreaStyle}
         onTouchStart={showBar}
       >
         <Lyric />
@@ -147,17 +250,41 @@ export default memo(({ visible, onClose }: { visible: boolean, onClose: () => vo
         >
           <Icon name="back-2" size={15} color={c.accentText} />
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.landscapeBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
-          activeOpacity={0.6}
-          onPress={toggleLandscape}
-          accessibilityRole="button"
-          accessibilityLabel={landscape ? '切换竖屏' : '切换横屏'}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Icon name="lyric-on" size={13} color={c.accentText} />
-          <Text size={11.5} color={c.accentText}>{landscape ? '竖屏' : '横屏'}</Text>
-        </TouchableOpacity>
+        <View style={styles.topBarRight}>
+          <TouchableOpacity
+            style={[styles.landscapeBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
+            activeOpacity={0.6}
+            onPress={handleLyricShortcut}
+            accessibilityRole="button"
+            accessibilityLabel="歌词设置"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Icon name="lyric-on" size={13} color={c.accentText} />
+            <Text size={11.5} color={c.accentText}>歌词</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.landscapeBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
+            activeOpacity={0.6}
+            onPress={handleBackgroundShortcut}
+            accessibilityRole="button"
+            accessibilityLabel="背景快捷键"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Icon name="album" size={13} color={c.accentText} />
+            <Text size={11.5} color={c.accentText}>背景</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.landscapeBtn, { backgroundColor: c.glassCard, borderColor: c.glassBorderSoft }]}
+            activeOpacity={0.6}
+            onPress={toggleLandscape}
+            accessibilityRole="button"
+            accessibilityLabel={landscape ? '切换竖屏' : '切换横屏'}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Icon name="lyric-on" size={13} color={c.accentText} />
+            <Text size={11.5} color={c.accentText}>{landscape ? '竖屏' : '横屏'}</Text>
+          </TouchableOpacity>
+        </View>
       </Animated.View>
     </>
   )
@@ -196,9 +323,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  lyric: {
-    flex: 1,
-  },
   customDim: {
     backgroundColor: 'rgba(0, 0, 0, 0.35)',
   },
@@ -220,6 +344,11 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   landscapeBtn: {
     height: 34,

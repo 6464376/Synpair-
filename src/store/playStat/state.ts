@@ -5,6 +5,7 @@ export const createEmptyState = (): LX.PlayStat.PlayStatState => ({
   artists: [],
   days: {},
   hours: new Array(24).fill(0),
+  cities: {},
   since: Date.now(),
   version: 0,
 })

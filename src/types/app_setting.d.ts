@@ -487,6 +487,16 @@ declare global {
       'playDetail.lyricLandscape': boolean
 
       /**
+       * 全屏歌词展示区域：full 全屏 / top 上半屏 / center 中间半屏 / bottom 下半屏
+       */
+      'playDetail.lyricDisplayArea': 'full' | 'top' | 'center' | 'bottom'
+
+      /**
+       * 全屏歌词当前行锚定位置（0~1，当前行固定在屏幕高度的百分比位置）
+       */
+      'playDetail.lyricAnchorPosition': number
+
+      /**
        * 横屏歌词字体大小
        */
       'playDetail.horizontal.style.lrcFontSize': number

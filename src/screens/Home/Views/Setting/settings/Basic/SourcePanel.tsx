@@ -13,7 +13,9 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useUserApiList } from '@/store/userApi'
 import { updateSetting } from '@/core/common'
 import { setApiSource, switchApiSource } from '@/core/apiSource'
-import { probeApiSource, type SourceCheckResult } from '@/core/apiSourceCheck'
+import { installBuiltinSources, isBuiltinSource } from '@/core/builtinSource'
+import { checkUserApiUpdate } from '@/core/userApi'
+import { getData, saveData } from '@/plugins/storage'
 import {
   PLATFORMS,
   probeBySource,
@@ -22,8 +24,25 @@ import {
 } from '@/core/platformProbe'
 import UserApiEditModal, { type UserApiEditModalType } from './UserApiEditModal'
 
-type ResultMap = Record<string, SourceCheckResult>
 type SourceProbeResultMap = Record<string, SourceProbeResult>
+
+interface ProbeCache {
+  results: SourceProbeResultMap
+  checkedAt: Record<string, number>
+}
+
+const PROBE_CACHE_KEY = 'synpair_source_probe_cache'
+/** 缓存超过这个时间就自动重新实测一次 */
+const PROBE_FRESH_MS = 12 * 60 * 60 * 1000
+
+const formatTime = (ts?: number): string => {
+  if (!ts) return ''
+  const d = new Date(ts)
+  const now = new Date()
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  if (d.toDateString() === now.toDateString()) return `今天 ${hm}`
+  return `${d.getMonth() + 1}/${d.getDate()} ${hm}`
+}
 
 /** 音源脚本 sources 字段里声明的平台 id → 简称 */
 const PLATFORM_LABEL: Record<string, string> = {
@@ -44,15 +63,14 @@ const QUALITY_OPTIONS = [
   { value: 'flac24bit', label: 'Hi-Res' },
 ]
 
-/** 检测结果：不再用彩色胶囊，改成一行小字，减少色块噪音 */
-const StatusText = memo(({ result, checking }: { result?: SourceCheckResult, checking?: boolean }) => {
+/** 检测结果：显示「可用平台数 + 综合评分」，一眼看出这个脚本能不能真正搜到歌、取到流 */
+const StatusText = memo(({ probeResult, checking }: { probeResult?: SourceProbeResult, checking?: boolean }) => {
   const c = useParallaxColors()
 
   if (checking) return <ActivityIndicator size={10} color={c.accent} style={styles.statusSpin} />
-  if (!result) return <Text size={10.5} color={c.label3}>未检测</Text>
-  if (result.status === 'ok') return <Text size={10.5} color="#2E9E5B" style={styles.statusText}>{`${result.ms}ms`}</Text>
-  if (result.status === 'skipped') return <Text size={10.5} color={c.label3}>跳过</Text>
-  return <Text size={10.5} color="#D9483F" style={styles.statusText}>{result.message === '初始化超时' ? '超时' : '失败'}</Text>
+  if (!probeResult) return <Text size={10.5} color={c.label3}>未检测</Text>
+  const grade = scoreGrade(probeResult.score)
+  return <Text size={10.5} color={grade.color} style={styles.statusText}>{`${probeResult.okCount}/${PLATFORMS.length} 可用 · ${probeResult.score} 分`}</Text>
 })
 
 const PROBE_STATUS_TEXT: Record<string, { label: string, color: string }> = {
@@ -132,15 +150,17 @@ const SourceProbeRow = memo(({ item, result, checking, isPrimary }: {
   )
 })
 
-const SourceRow = memo(({ item, enabled, isPrimary, result, checking, onToggle, onMakePrimary, onCheck }: {
+const SourceRow = memo(({ item, enabled, isPrimary, probeResult, checking, updating, onToggle, onMakePrimary, onCheck, onCheckUpdate }: {
   item: LX.UserApi.UserApiInfo
   enabled: boolean
   isPrimary: boolean
-  result?: SourceCheckResult
+  probeResult?: SourceProbeResult
   checking: boolean
+  updating: boolean
   onToggle: (id: string, enabled: boolean) => void
   onMakePrimary: (id: string) => void
   onCheck: (id: string) => void
+  onCheckUpdate: (item: LX.UserApi.UserApiInfo) => void
 }) => {
   const theme = useTheme()
   const c = useParallaxColors()
@@ -154,10 +174,30 @@ const SourceRow = memo(({ item, enabled, isPrimary, result, checking, onToggle, 
   const handleCheck = useCallback(() => {
     onCheck(item.id)
   }, [item.id, onCheck])
+  const handleCheckUpdate = useCallback(() => {
+    onCheckUpdate(item)
+  }, [item, onCheckUpdate])
 
   const versionText = item.version ? (/^\d/.test(item.version) ? `v${item.version}` : item.version) : ''
   const initial = (item.name || '?').trim().slice(0, 1).toUpperCase()
   const platformText = Object.keys(item.sources ?? {}).map(id => PLATFORM_LABEL[id] ?? id).join(' / ')
+  const builtin = isBuiltinSource(item)
+
+  // 内置/带更新地址的音源：展示最近一次更新检查结果，并提供手动检查入口
+  let updateText = '自动更新已开启 · 尚未检查'
+  let updateColor = c.label3
+  if (item.lastUpdateCheckAt) {
+    const at = formatTime(item.lastUpdateCheckAt)
+    if (item.lastUpdateStatus === 'updated') {
+      updateText = `已更新到 ${item.lastUpdateMessage || '新版本'} · ${at}`
+      updateColor = '#2E9E6B'
+    } else if (item.lastUpdateStatus === 'latest') {
+      updateText = `已是最新${item.lastUpdateMessage ? ` ${item.lastUpdateMessage}` : ''} · ${at}`
+    } else if (item.lastUpdateStatus === 'failed') {
+      updateText = `更新检查失败${item.lastUpdateMessage ? `：${item.lastUpdateMessage}` : ''} · ${at}`
+      updateColor = '#D9483F'
+    }
+  }
 
   return (
     <View style={styles.row}>
@@ -173,6 +213,13 @@ const SourceRow = memo(({ item, enabled, isPrimary, result, checking, onToggle, 
         <View style={styles.info}>
           <View style={styles.nameLine}>
             <Text size={14.5} color={c.label} style={styles.name} numberOfLines={1}>{item.name}</Text>
+            {builtin
+              ? (
+                  <View style={[styles.tag, { backgroundColor: c.fill }]}>
+                    <Text size={9} color={c.label2} style={styles.tagText}>内置</Text>
+                  </View>
+                )
+              : null}
             {isPrimary && enabled
               ? (
                   <View style={[styles.tag, { backgroundColor: c.accentSoft }]}>
@@ -182,12 +229,32 @@ const SourceRow = memo(({ item, enabled, isPrimary, result, checking, onToggle, 
               : null}
           </View>
           <View style={styles.metaLine}>
-            <StatusText result={result} checking={checking} />
+            <StatusText probeResult={probeResult} checking={checking} />
             {versionText ? <Text size={10.5} color={c.label3}>{versionText}</Text> : null}
             {item.author ? <Text size={10.5} color={c.label3} numberOfLines={1}>{item.author}</Text> : null}
           </View>
           {platformText
             ? <Text size={10.5} color={c.label3} numberOfLines={1} style={styles.sourceLine}>{`支持平台 ${platformText}`}</Text>
+            : null}
+          {item.updateUrl
+            ? (
+                <View style={styles.updateLine}>
+                  <Text size={10} color={updateColor} numberOfLines={1} style={styles.updateText}>{updateText}</Text>
+                  <TouchableOpacity
+                    style={styles.updateBtn}
+                    activeOpacity={0.6}
+                    disabled={updating}
+                    onPress={handleCheckUpdate}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`检查 ${item.name} 更新`}
+                  >
+                    {updating
+                      ? <ActivityIndicator size={9} color={c.accent} />
+                      : <Text size={10} color={c.accent}>检查更新</Text>}
+                  </TouchableOpacity>
+                </View>
+              )
             : null}
         </View>
       </TouchableOpacity>
@@ -234,14 +301,13 @@ export default memo(() => {
   const playQuality = useSettingValue('player.playQuality')
   const c = useParallaxColors()
 
-  const [results, setResults] = useState<ResultMap>({})
-  const [checkingId, setCheckingId] = useState('')
-  const [checking, setChecking] = useState(false)
-  const [singleChecking, setSingleChecking] = useState(false)
-  const [sourceProbeResults, setSourceProbeResults] = useState<SourceProbeResultMap>({})
+  const [probeCache, setProbeCache] = useState<ProbeCache>({ results: {}, checkedAt: {} })
+  const [probeCacheLoaded, setProbeCacheLoaded] = useState(false)
   const [sourceProbeChecking, setSourceProbeChecking] = useState(false)
   const [sourceProbeCheckingId, setSourceProbeCheckingId] = useState('')
   const [sourceProbeOpen, setSourceProbeOpen] = useState(false)
+  const [updatingUpdateId, setUpdatingUpdateId] = useState('')
+  const autoProbedRef = useRef(false)
   const modalRef = useRef<UserApiEditModalType>(null)
 
   const handleOpenManager = useCallback(() => {
@@ -262,6 +328,25 @@ export default memo(() => {
   const primaryName = useMemo(() => {
     return ordered.find(item => item.id === apiSource)?.name ?? ''
   }, [ordered, apiSource])
+
+  // 打开面板时尝试补装内置音源（首次安装失败后，这里可自动重试）
+  useEffect(() => {
+    void installBuiltinSources()
+  }, [])
+
+  // 读取上次实测缓存，进入面板立刻能看到上次的可用性结果
+  useEffect(() => {
+    let cancelled = false
+    getData<ProbeCache>(PROBE_CACHE_KEY).then(data => {
+      if (cancelled) return
+      if (data && data.results && typeof data.results === 'object') {
+        setProbeCache({ results: data.results, checkedAt: data.checkedAt ?? {} })
+      }
+    }).catch(() => {}).finally(() => {
+      if (!cancelled) setProbeCacheLoaded(true)
+    })
+    return () => { cancelled = true }
+  }, [])
 
   // 兼容旧配置 + 清理已被删除的源。
   // 注意：这里绝对不能「发现启用列表为空就回填」，否则用户关掉最后一个开关会被立刻弹回去，
@@ -305,6 +390,17 @@ export default memo(() => {
     toast('已切换为默认音源')
   }, [apiSource, enabledList])
 
+  const persistProbeResult = useCallback((result: SourceProbeResult) => {
+    setProbeCache(prev => {
+      const next: ProbeCache = {
+        results: { ...prev.results, [result.id]: result },
+        checkedAt: { ...prev.checkedAt, [result.id]: Date.now() },
+      }
+      void saveData(PROBE_CACHE_KEY, next).catch(() => {})
+      return next
+    })
+  }, [])
+
   /** 按音源脚本分别实测：逐个切换脚本，走「搜索 + 取流」链路测各平台实际效果 */
   const handleProbeSources = useCallback(async() => {
     if (sourceProbeChecking) return
@@ -315,7 +411,6 @@ export default memo(() => {
       return
     }
     setSourceProbeChecking(true)
-    setSourceProbeResults({})
     setSourceProbeCheckingId('')
     setSourceProbeOpen(true)
     try {
@@ -324,7 +419,7 @@ export default memo(() => {
         async(id) => switchApiSource(id),
         () => { if (apiSource) setApiSource(apiSource) },
         (result) => {
-          setSourceProbeResults(prev => ({ ...prev, [result.id]: result }))
+          persistProbeResult(result)
           setSourceProbeCheckingId(result.id)
         },
       )
@@ -334,59 +429,95 @@ export default memo(() => {
       setSourceProbeCheckingId('')
       setSourceProbeChecking(false)
     }
-  }, [sourceProbeChecking, ordered, enabledList, apiSource])
+  }, [sourceProbeChecking, ordered, enabledList, apiSource, persistProbeResult])
 
+  /** 检测全部：只测启用的脚本，逐个切换走「搜索 + 取流」真实链路 */
   const handleCheckAll = useCallback(async() => {
-    if (checking || singleChecking) return
+    if (sourceProbeChecking) return
     if (!ordered.length) {
       toast('还没有导入音源脚本')
       return
     }
-    setChecking(true)
-    setResults({})
-    try {
-      for (const item of ordered) {
-        setCheckingId(item.id)
-        // 原生层单实例，只能逐个加载检测
-        const result = await probeApiSource(item.id)
-        setResults(prev => ({ ...prev, [result.id]: result }))
-      }
-    } finally {
-      setCheckingId('')
-      setChecking(false)
-      // 检测过程替换了原生脚本，把当前生效音源装载回去
-      if (apiSource) setApiSource(apiSource)
-    }
-    // 脚本加载检测完成后，再按脚本逐个实测各平台实际效果
     await handleProbeSources()
-  }, [checking, singleChecking, ordered, apiSource, handleProbeSources])
+  }, [sourceProbeChecking, ordered.length, handleProbeSources])
 
-  /** 只检测一个音源：原生层同样是单实例，检测后要把当前生效音源装回去 */
+  /** 只检测一个音源：同样走「搜索 + 取流」实测，检测后把当前生效音源装回去 */
   const handleCheckOne = useCallback(async(id: string) => {
-    if (checking || singleChecking) return
-    setSingleChecking(true)
-    setCheckingId(id)
+    if (sourceProbeChecking) return
+    setSourceProbeChecking(true)
+    setSourceProbeCheckingId(id)
+    setSourceProbeOpen(true)
     try {
-      const result = await probeApiSource(id)
-      setResults(prev => ({ ...prev, [result.id]: result }))
+      await probeBySource(
+        [id],
+        async(sid) => switchApiSource(sid),
+        () => { if (apiSource) setApiSource(apiSource) },
+        (result) => {
+          persistProbeResult(result)
+        },
+      )
+    } catch (err: any) {
+      toast(`音源实测失败：${err?.message ?? err}`)
     } finally {
-      setCheckingId('')
-      setSingleChecking(false)
-      if (apiSource) setApiSource(apiSource)
+      setSourceProbeCheckingId('')
+      setSourceProbeChecking(false)
     }
-  }, [checking, singleChecking, apiSource])
+  }, [sourceProbeChecking, apiSource, persistProbeResult])
 
-  const checkedCount = Object.keys(results).length
+  /** 手动检查单个音源的更新（内置音源也走这里） */
+  const handleCheckUpdate = useCallback((item: LX.UserApi.UserApiInfo) => {
+    if (updatingUpdateId) return
+    if (!item.updateUrl) {
+      toast('这个音源没有更新地址')
+      return
+    }
+    setUpdatingUpdateId(item.id)
+    void checkUserApiUpdate(item, { notify: false }).then(result => {
+      switch (result.status) {
+        case 'updated':
+          toast(`「${item.name}」已更新到 ${result.version ?? '新版本'}`)
+          break
+        case 'latest':
+          toast(`「${item.name}」已是最新${result.version ? `（${result.version}）` : ''}`)
+          break
+        case 'no-url':
+          toast('这个音源没有更新地址')
+          break
+        default:
+          toast(`检查失败：${result.message ?? '网络异常'}`, 'long')
+      }
+    }).finally(() => { setUpdatingUpdateId('') })
+  }, [updatingUpdateId])
+
+  // 打开面板后自动做一次可用性实测（有 12 小时内的缓存就直接用缓存）
+  useEffect(() => {
+    if (!probeCacheLoaded || autoProbedRef.current || sourceProbeChecking) return
+    const targets = ordered.filter(item => enabledList.includes(item.id))
+    if (!targets.length) return
+    const now = Date.now()
+    const needsProbe = targets.some(item => {
+      const checkedAt = probeCache.checkedAt[item.id] ?? 0
+      return !probeCache.results[item.id] || now - checkedAt > PROBE_FRESH_MS
+    })
+    if (!needsProbe) return
+    autoProbedRef.current = true
+    const timer = setTimeout(() => { void handleProbeSources() }, 400)
+    return () => { clearTimeout(timer) }
+  }, [probeCacheLoaded, probeCache, ordered, enabledList, sourceProbeChecking, handleProbeSources])
 
   /** 已检测脚本数 / 启用脚本数，用于头部进度展示 */
   const sourceProbeCheckedCount = useMemo(
-    () => Object.keys(sourceProbeResults).length,
-    [sourceProbeResults],
+    () => Object.keys(probeCache.results).length,
+    [probeCache.results],
   )
   const enabledTargetCount = useMemo(
     () => ordered.filter(item => enabledList.includes(item.id)).length,
     [ordered, enabledList],
   )
+  const lastProbeAt = useMemo(() => {
+    const targets = ordered.filter(item => enabledList.includes(item.id))
+    return Math.max(0, ...targets.map(item => probeCache.checkedAt[item.id] ?? 0))
+  }, [ordered, enabledList, probeCache.checkedAt])
 
   return (
     <>
@@ -413,11 +544,13 @@ export default memo(() => {
               item={item}
               enabled={enabledList.includes(item.id)}
               isPrimary={apiSource === item.id}
-              result={results[item.id]}
-              checking={checkingId === item.id}
+              probeResult={probeCache.results[item.id]}
+              checking={sourceProbeChecking && sourceProbeCheckingId === item.id}
+              updating={updatingUpdateId === item.id}
               onToggle={handleToggle}
               onMakePrimary={handleMakePrimary}
               onCheck={handleCheckOne}
+              onCheckUpdate={handleCheckUpdate}
             />
           ))
           : (
@@ -430,10 +563,10 @@ export default memo(() => {
         <View style={styles.footer}>
           <SoftButton
             style={styles.footerBtn}
-            label={checking ? `检测脚本 ${checkedCount}/${ordered.length}` : '检测全部'}
-            icon={checking || sourceProbeChecking ? undefined : 'available_updates'}
-            loading={checking || sourceProbeChecking}
-            disabled={checking || singleChecking || sourceProbeChecking || !ordered.length}
+            label={sourceProbeChecking ? `实测中 ${sourceProbeCheckedCount}/${enabledTargetCount}` : '检测全部'}
+            icon={sourceProbeChecking ? undefined : 'available_updates'}
+            loading={sourceProbeChecking}
+            disabled={sourceProbeChecking || !ordered.length}
             onPress={handleCheckAll}
           />
           <SoftButton
@@ -476,11 +609,11 @@ export default memo(() => {
                   <Text size={10.5} color={c.label3}>
                     {sourceProbeChecking
                       ? `正在逐个切换音源实测（搜索 + 取流）… ${sourceProbeCheckingId ? (ordered.find(i => i.id === sourceProbeCheckingId)?.name ?? '') : ''}`
-                      : '逐个切换到每个音源脚本，实测它在各平台能否真正「搜索到并取到播放地址」'}
+                      : `${lastProbeAt ? `上次检测：${formatTime(lastProbeAt)} · ` : ''}逐个切换到每个音源脚本，实测它在各平台能否真正「搜索到并取到播放地址」`}
                   </Text>
                 </View>
                 {ordered.filter(item => enabledList.includes(item.id)).map((item, index) => {
-                  const result = sourceProbeResults[item.id]
+                  const result = probeCache.results[item.id]
                   return (
                     <View key={item.id}>
                       {index > 0 ? <View style={[styles.platformDivider, { backgroundColor: c.separator }]} /> : null}
@@ -596,6 +729,19 @@ const styles = createStyle({
   },
   sourceLine: {
     marginTop: 3,
+  },
+  updateLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  updateText: {
+    flex: 1,
+  },
+  updateBtn: {
+    paddingVertical: 1,
+    paddingHorizontal: 2,
   },
   statusText: {
     fontWeight: '600',

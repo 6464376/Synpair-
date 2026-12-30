@@ -196,7 +196,19 @@ export const requestIgnoreBatteryOptimization = async() => new Promise<boolean>(
     }, 1000)
   })
   UtilsModule.requestIgnoreBatteryOptimization().then((result: boolean) => {
-    if (result) return
+    if (!result) {
+      subscription.remove()
+      resolve(false)
+      return
+    }
+    // 已经忽略电池优化时原生直接返回 true、不会跳系统页，这里补一次检测避免 Promise 悬挂
+    void isIgnoringBatteryOptimization().then(ignoring => {
+      if (ignoring) {
+        subscription.remove()
+        resolve(true)
+      }
+    })
+  }).catch(() => {
     subscription.remove()
     resolve(false)
   })

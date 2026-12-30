@@ -41,11 +41,26 @@ public class ButtonEvents extends MediaSessionCompat.Callback {
                     + "，repeat=" + keyEvent.getRepeatCount());
         }
         boolean handled = super.onMediaButtonEvent(mediaButtonEvent);
-        if (!handled && keyEvent != null) {
+        // 已知媒体键（播放/暂停/切歌等）在部分 ROM 上 ACTION_UP 或重复事件会被基类返回 false，
+        // 但对应命令已经执行过；这里只对「真正的未知按键」记一次 WARN，避免刷屏日志。
+        if (!handled && keyEvent != null && keyEvent.getAction() == KeyEvent.ACTION_DOWN
+                && !isKnownMediaKey(keyEvent.getKeyCode())) {
             MediaControlLogger.warn(service, "未识别的媒体按键 keyCode=" + keyEvent.getKeyCode()
                     + "，action=" + keyEvent.getAction());
         }
         return handled;
+    }
+
+    private static boolean isKnownMediaKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
+                || keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
+                || keyCode == KeyEvent.KEYCODE_MEDIA_STOP
+                || keyCode == KeyEvent.KEYCODE_MEDIA_NEXT
+                || keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+                || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
+                || keyCode == KeyEvent.KEYCODE_HEADSETHOOK;
     }
 
     @Override

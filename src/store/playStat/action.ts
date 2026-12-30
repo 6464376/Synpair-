@@ -2,6 +2,7 @@ import { state, createEmptyState } from './state'
 import { event } from './event'
 import { storageDataPrefix } from '@/config/constant'
 import { saveData } from '@/plugins/storage'
+import { getCurrentCity, initIpLocation } from '@/core/ipLocation'
 
 const DAY_MS = 86400000
 const MAX_SONGS = 300
@@ -67,6 +68,23 @@ export const addPlay = (musicInfo: PlayMusicLike) => {
 
   // 24 小时分布
   state.hours[hour] = (state.hours[hour] ?? 0) + 1
+
+  // 听歌地点（IP 归属地，静默失败不阻塞统计）
+  const city = getCurrentCity()
+  if (city) {
+    if (!state.cities) state.cities = {}
+    state.cities[city] = (state.cities[city] ?? 0) + 1
+  } else {
+    // 启动后 IP 归属地还没查完就点了播放：等定位结果回来后再补记这一笔
+    void initIpLocation().then(() => {
+      const resolved = getCurrentCity()
+      if (!resolved) return
+      if (!state.cities) state.cities = {}
+      state.cities[resolved] = (state.cities[resolved] ?? 0) + 1
+      touch()
+      void savePlayStat()
+    })
+  }
 
   // 歌曲统计
   const pic = info.meta?.picUrl ?? null
@@ -210,6 +228,7 @@ export const reset = () => {
 
 export const restore = (data: LX.PlayStat.PlayStatState) => {
   Object.assign(state, createEmptyState(), data)
+  if (!state.cities || typeof state.cities !== 'object') state.cities = {}
   touch()
 }
 

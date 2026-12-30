@@ -266,22 +266,19 @@ export const checkIgnoringBatteryOptimization = async() => {
     message: global.i18n.t('ignoring_battery_optimization_check_tip'),
     actions: [
       { key: 'never', text: global.i18n.t('never_show'), kind: 'neutral' },
-      { key: 'disagree', text: global.i18n.t('disagree'), kind: 'cancel' },
       { key: 'agree', text: global.i18n.t('agree_to'), kind: 'confirm' },
     ],
   })
   if (key === 'never') {
     void saveData(storageDataPrefix.ignoringBatteryOptimizationTipEnable, '1')
-    toast(global.i18n.t('disagree_tip'))
+    toast('已关闭后台运行权限提醒，可在 设置 → 播放行为 重新开启', 'long')
     return
   }
   if (key === 'agree') {
     await requestIgnoreBatteryOptimization().then((result) => {
-      if (!result) toast(global.i18n.t('disagree_tip'))
+      if (!result) toast('未能打开系统设置，请到系统设置中手动允许后台运行', 'long')
     })
-    return
   }
-  toast(global.i18n.t('disagree_tip'))
 }
 export const resetNotificationPermissionCheck = async() => {
   return removeData(storageDataPrefix.notificationTipEnable)

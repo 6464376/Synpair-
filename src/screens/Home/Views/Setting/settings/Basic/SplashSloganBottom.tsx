@@ -22,7 +22,7 @@ export default memo(() => {
   const t = useI18n()
   const c = useParallaxColors()
   const raw = useSettingValue('common.splashSloganBottom')
-  const bottom = Number.isFinite(Number(raw)) ? Math.min(MAX, Math.max(MIN, Math.round(Number(raw)))) : 8
+  const bottom = Number.isFinite(Number(raw)) ? Math.min(MAX, Math.max(MIN, Math.round(Number(raw)))) : 25
 
   const adjust = useCallback((delta: number) => {
     const next = Math.min(MAX, Math.max(MIN, bottom + delta))

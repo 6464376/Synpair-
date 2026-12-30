@@ -1,5 +1,5 @@
 import { action, state } from '@/store/userApi'
-import { addUserApi, getUserApiList, getUserApiScript, removeUserApi as removeUserApiFromStore, setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore, setUserApiUpdateUrl as setUserApiUpdateUrlFromStore } from '@/utils/data'
+import { addUserApi, getUserApiList, getUserApiScript, removeUserApi as removeUserApiFromStore, setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore, setUserApiUpdateStatus as setUserApiUpdateStatusFromStore, setUserApiUpdateUrl as setUserApiUpdateUrlFromStore } from '@/utils/data'
 import { destroy, loadScript } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
 import { fetchUserApiScript, getScriptVersion, isNewerVersion } from '@/utils/userApiUpdate'
@@ -107,18 +107,27 @@ export const checkUserApiUpdate = async(
   try {
     fetched = await fetchUserApiScript(api.updateUrl)
   } catch (err: any) {
-    writeLog.sourceWarn(`音源更新检查失败：${api.name} ${err?.message ?? err}`)
-    return { status: 'failed', message: err?.message ?? String(err) }
+    const message = err?.message ?? String(err)
+    // 同一个音源连续失败同一原因时只记一次日志，避免每次启动都刷一条
+    const shouldLog = api.lastUpdateStatus !== 'failed' || api.lastUpdateMessage !== message
+    if (shouldLog) writeLog.sourceWarn(`音源更新检查失败：${api.name} ${message}`)
+    await setUserApiUpdateStatusFromStore(api.id, 'failed', message).catch(() => {})
+    action.setUserApiList(await getUserApiList())
+    return { status: 'failed', message }
   }
 
   const nextVersion = getScriptVersion(fetched.script)
   // force：脚本自己弹了「有新版本」并给了地址，就算版本号没解析出更大也照装
   if (!options.force && !isNewerVersion(nextVersion, api.version)) {
-    return { status: 'latest', version: nextVersion || api.version }
+    const version = nextVersion || api.version
+    await setUserApiUpdateStatusFromStore(api.id, 'latest', version).catch(() => {})
+    action.setUserApiList(await getUserApiList())
+    return { status: 'latest', version }
   }
 
   try {
     const info = await addUserApi(fetched.script, { replaceId: api.id, updateUrl: api.updateUrl })
+    await setUserApiUpdateStatusFromStore(info.id, 'updated', info.version ?? '').catch(() => {})
     action.setUserApiList(await getUserApiList())
     writeLog.source(`音源已更新：${info.name} ${api.version || '?'} → ${info.version || '?'}`)
 
@@ -136,6 +145,8 @@ export const checkUserApiUpdate = async(
     return { status: 'updated', version: info.version }
   } catch (err: any) {
     writeLog.sourceError(`音源更新写入失败：${api.name} ${err?.message ?? err}`)
+    await setUserApiUpdateStatusFromStore(api.id, 'failed', err?.message ?? String(err)).catch(() => {})
+    action.setUserApiList(await getUserApiList())
     return { status: 'failed', message: err?.message ?? String(err) }
   }
 }

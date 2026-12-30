@@ -211,7 +211,7 @@ const updateMetaInfo = async(mInfo: LX.Player.MusicInfo) => {
   // }
   // console.log('+++++updateMetaInfo+++++', mInfo.name)
   state.isPlaying = await TrackPlayer.getState() == State.Playing
-  let artwork = isShowNotificationImage ? mInfo.pic ?? prevArtwork : undefined
+  let artwork = isShowNotificationImage ? mInfo.pic || prevArtwork : undefined
   if (mInfo.pic) prevArtwork = mInfo.pic
   let title: string
   let artist: string

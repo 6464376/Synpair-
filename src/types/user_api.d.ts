@@ -24,6 +24,12 @@ declare namespace LX {
       version: string
       /** 更新地址（直链 .js 或发布页），有它才能自动检查更新 */
       updateUrl?: string
+      /** 最近一次检查更新的时间戳 */
+      lastUpdateCheckAt?: number
+      /** 最近一次检查更新的结果 */
+      lastUpdateStatus?: 'updated' | 'latest' | 'failed'
+      /** 最近一次检查更新的附加信息（失败原因 / 版本号） */
+      lastUpdateMessage?: string
       sources?: UserApiSources
     }
 

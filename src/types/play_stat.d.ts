@@ -35,6 +35,8 @@ declare namespace LX.PlayStat {
     artists: ArtistStat[]
     days: DayStat
     hours: number[]
+    /** 听歌地点（IP 归属地城市 → 播放次数），用于年度报告展示听歌城市 */
+    cities: Record<string, number>
     since: number
     version: number
   }

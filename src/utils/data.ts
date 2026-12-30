@@ -591,6 +591,20 @@ export const setUserApiUpdateUrl = async(id: string, updateUrl: string) => {
   target.updateUrl = updateUrl
   await saveData(userApiPrefix, userApis)
 }
+
+/** 记录最近一次更新检查的结果（供音源面板展示） */
+export const setUserApiUpdateStatus = async(
+  id: string,
+  status: 'updated' | 'latest' | 'failed',
+  message = '',
+) => {
+  const target = userApis.find(api => api.id === id)
+  if (!target) return
+  target.lastUpdateCheckAt = Date.now()
+  target.lastUpdateStatus = status
+  target.lastUpdateMessage = message
+  await saveData(userApiPrefix, userApis)
+}
 export const removeUserApi = async(ids: string[]) => {
   if (!userApis) return []
   const _ids: string[] = []

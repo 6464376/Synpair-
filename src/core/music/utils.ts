@@ -274,10 +274,13 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
   let musicInfo: LX.Music.MusicInfoOnline | null = null
   let itemQuality: LX.Quality | null = null
   // eslint-disable-next-line no-cond-assign
+  const activeApi = settingState.setting['common.apiSource']
+  const isUserApi = /^user_api/.test(activeApi)
   while (musicInfo = (musicInfos.shift()!)) {
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
     if (!assertApiSupport(musicInfo.source)) continue
+    if (isUserApi && !(global.lx.apis as any)?.[musicInfo.source]?.getMusicUrl) continue
     itemQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
     // 没有档位表（旧数据 / 只提供取流的脚本）就不要提前否掉，交给取流去试
     const ownedQualitys = musicInfo?.meta?._qualitys
@@ -334,7 +337,19 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
   let reqPromise
   try {
     const mod = (musicSdk as any)[musicInfo.source]
-    if (!mod?.getMusicUrl) throw new Error(`音源模块缺少取流实现：${musicInfo.source}`)
+    if (!mod?.getMusicUrl) {
+      const err: any = new Error(`音源模块缺少取流实现：${musicInfo.source}`)
+      err.code = 'UNSUPPORTED_PLATFORM'
+      throw err
+    }
+    // 当前生效的是自定义音源脚本时，先确认脚本声明了该平台的取流能力，
+    // 否则 apis(source) 为 undefined 会抛 "Cannot read property 'getMusicUrl' of undefined"
+    const activeApi = settingState.setting['common.apiSource']
+    if (/^user_api/.test(activeApi) && !(global.lx.apis as any)?.[musicInfo.source]?.getMusicUrl) {
+      const err: any = new Error(`当前音源不支持 ${musicInfo.source} 平台取流`)
+      err.code = 'UNSUPPORTED_PLATFORM'
+      throw err
+    }
     reqPromise = mod.getMusicUrl(toOldMusicInfo(musicInfo), targetQuality).promise
   } catch (err: any) {
     reqPromise = Promise.reject(err)
@@ -345,7 +360,12 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
     return { musicInfo, url, quality: type, isFromCache: false }
   }).catch(async(err: any) => {
     console.log(err)
-    writeLog.sourceError(`取播放地址失败 ${musicInfo.source}「${musicInfo.name}」\n${formatError(err)}`)
+    const unsupportedPlatform = err?.code === 'UNSUPPORTED_PLATFORM' ||
+      /缺少取流实现|不支持 .* 平台取流/.test(err?.message ?? '')
+    // 脚本不支持该平台属于正常换源流程，不记 ERROR 刷日志
+    if (!unsupportedPlatform) {
+      writeLog.sourceError(`取播放地址失败 ${musicInfo.source}「${musicInfo.name}」\n${formatError(err)}`)
+    }
     recordCurrentSourceResult(false, err)
     if (!allowToggleSource || err.message == requestMsg.tooManyRequests) throw err
 
@@ -353,13 +373,18 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
     onToggleSource()
     const otherSource = await getOtherSource(musicInfo).catch(() => [] as LX.Music.MusicInfoOnline[])
     if (otherSource.length) {
-      return getOnlineOtherSourceMusicUrl({
-        musicInfos: [...otherSource],
-        onToggleSource,
-        quality,
-        isRefresh,
-        retryedSource: [musicInfo.source],
-      })
+      try {
+        return await getOnlineOtherSourceMusicUrl({
+          musicInfos: [...otherSource],
+          onToggleSource,
+          quality,
+          isRefresh,
+          retryedSource: [musicInfo.source],
+        })
+      } catch (otherErr: any) {
+        if (otherErr?.message == requestMsg.tooManyRequests) throw otherErr
+        // 其它平台也取不到，继续走「切换音源脚本重试」
+      }
     }
 
     // 2. 换平台也拿不到 → 切到下一个启用的音源脚本重试

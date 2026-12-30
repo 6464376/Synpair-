@@ -8,6 +8,7 @@ import IsSavePlayTime from '../settings/Player/IsSavePlayTime'
 import IsHandleAudioFocus from '../settings/Player/IsHandleAudioFocus'
 import IsEnableAudioOffload from '../settings/Player/IsEnableAudioOffload'
 import IsAutoCleanPlayedList from '../settings/Player/IsAutoCleanPlayedList'
+import BackgroundPermission from '../settings/Player/BackgroundPermission'
 import SourceManagePanel from '../settings/Basic/SourceManagePanel'
 import NotificationButtons from '../settings/Player/NotificationButtons'
 import IsLyricWordByWord from '../settings/Player/IsLyricWordByWord'
@@ -285,6 +286,7 @@ export const PanelBody = ({ id, onOpenLog, onOpenSourceCheck }: {
             <IsHandleAudioFocus />
             <IsEnableAudioOffload />
             <IsAutoCleanPlayedList />
+            <BackgroundPermission />
           </Section>
         </>
       )
